@@ -3087,15 +3087,15 @@ describe('ReactFlightAsyncDebugInfo', () => {
     );
 
     const readable = new Stream.PassThrough(streamOptions);
-
     const result = ReactServerDOMClient.createFromNodeStream(readable, {
       moduleMap: {},
       moduleLoading: {},
     });
-    await delay(1); // Data before the client's first timer counts as cached.
+    // Node 26.8+ can read this file before Flight's first timer. Wait so
+    // Flight counts the stream as I/O. https://github.com/nodejs/node/pull/65327
+    await delay(0);
     stream.pipe(readable);
     expect(await result).toBe('Lorem ipsum dolor sit amet');
-
     await finishLoadingStream(readable);
     if (__DEV__ && gate(flags => flags.enableComponentPerformanceTrack)) {
       expect(getDebugInfo(result)).toMatchInlineSnapshot(`

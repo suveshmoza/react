@@ -1396,8 +1396,8 @@ describe('ReactFlightDOMNode', () => {
     const fileChunk = fs.readFileSync(file);
     fs.unlinkSync(file);
 
-    // This chunk is a view into the pool. Node 26 allocates a bit more for it.
-    expect(fileChunk.buffer.byteLength).toBeGreaterThanOrEqual(Buffer.poolSize);
+    const slabSize = fileChunk.buffer.byteLength;
+    expect(slabSize).toBeGreaterThan(fileChunk.byteLength);
 
     const readable = await serverAct(() =>
       ReactServerDOMServer.renderToReadableStream(fileChunk, webpackMap),
@@ -1410,12 +1410,12 @@ describe('ReactFlightDOMNode', () => {
         // pool. Typically, library code (e.g. a compression middleware) would
         // call Buffer.from(chunk) or similar, instead of allocating a new
         // Buffer directly. With that, the test file could only be ~2600 bytes.
-        Buffer.allocUnsafe(1);
+        expect(Buffer.allocUnsafe(1).byteLength).toBe(1);
       },
     });
 
-    // Must not throw an error.
     await readable.pipeTo(writable);
+    expect(fileChunk.buffer.byteLength).toBe(slabSize);
   });
 
   describe('with real timers', () => {
@@ -2806,7 +2806,6 @@ describe('ReactFlightDOMNode', () => {
       const size = (Buffer.poolSize >>> 1) - 1;
       const pooled = Buffer.allocUnsafe(size).fill(1);
       const slab = pooled.buffer;
-      // Newer versions of Node allocate slightly more than Buffer.poolSize.
       const slabSize = slab.byteLength;
 
       // This is the conversion that React's own warning about Buffer's toJSON
@@ -2818,7 +2817,7 @@ describe('ReactFlightDOMNode', () => {
       );
 
       // Only a view into a shared slab exercises the case.
-      expect(slabSize).toBeGreaterThanOrEqual(Buffer.poolSize);
+      expect(slabSize).toBeGreaterThan(bytes.byteLength);
 
       const stream = await serverAct(() => {
         return ReactServerDOMServer.renderToReadableStream({bytes}, webpackMap);
