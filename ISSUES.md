@@ -1,12 +1,16 @@
-# React's open issues, sorted
+# Issue triage for `experimenting-react-perfs`
 
-Which of React's open issues should this branch fix? This is the state of December 22, 2026: 496 issues about React itself. About 400 others are about the compiler, ESLint and DevTools, which this branch doesn't change.
+[Branch guide](BRANCH.md) · [How to test a fix](BRANCH_TESTING.md) · [Contributing](CONTRIBUTING.md)
 
-**Most of this comes from reading the issue and the code, not from running anything.** An issue is only fixed once it has a test that fails without the change. If something here is wrong, please [open an issue](https://github.com/sebmck/react/issues) on this fork. Don't comment on React's own issues because of this list.
+[Sebastian McKenzie (`@sebmck`)](https://github.com/sebmck) and the contributors to [`sebmck/react` on `sebmck/one-update-path`](https://github.com/sebmck/react/tree/sebmck/one-update-path) produced this [December 22, 2026 triage of 496 React reports](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/ISSUES.md). The categories reflect that review. Some reports gained a fix after classification.
 
-Impact is how many people it affects and how badly, from 1 to 5. Effort goes from 1, a small change, to 5, a redesign.
+**All 114 distinct fix commits linked below were already present at the fork point.** Git lists Sebastian McKenzie as the author of each. Issue numbers open the original reports in `react/react`, and fix links open his commits in `sebmck/react`. See [the credits](BRANCH.md#credits) for the original contributors and [the fork change log](BRANCH_MILESTONES.md) for subsequent work on `experimenting-react-perfs`.
 
-| | Issues |
+The original review relied mostly on reading reports and code. Before relying on a fix, reproduce the case at the affected revision and run the same test on this branch.
+
+Impact and effort are estimates from 1 to 5. A high impact means more people or more serious consequences. A high effort means a larger redesign.
+
+| Original assessment | Reports |
 | --- | --- |
 | [Should be fixed](#should-be-fixed) | 110 |
 | [Probably fixed already](#probably-fixed-already) | 24 |
@@ -132,32 +136,32 @@ Impact is how many people it affects and how badly, from 1 to 5. Effort goes fro
 
 ## Probably fixed already
 
-By this branch, or by a newer version of React. Each still needs a test that proves it.
+The inherited design or a later upstream change may cover these reports. Each needs a regression test.
 
 | Issue | Problem | Impact | Effort | State |
 | --- | --- | --- | --- | --- |
 | [#38232](https://github.com/react/react/issues/38232) | Adding many siblings to a list in one commit takes time quadratic to its length. | 4 | 1 | Fixed in [`16a0f24`](https://github.com/sebmck/react/commit/16a0f24dd6) |
-| [#37556](https://github.com/react/react/issues/37556) | Three sibling boundaries that throw promises render in an endless loop until their data arrives, also in production. | 4 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
-| [#11566](https://github.com/react/react/issues/11566) | The umbrella for continuing interrupted renders instead of starting over. | 4 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
-| [#16087](https://github.com/react/react/issues/16087) | An umbrella for memory leaks: old props and state stay in memory, and a leaked DOM node keeps its React tree. | 4 | 3 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#37556](https://github.com/react/react/issues/37556) | Three sibling boundaries that throw promises render in an endless loop until their data arrives, also in production. | 4 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
+| [#11566](https://github.com/react/react/issues/11566) | The umbrella for continuing interrupted renders instead of starting over. | 4 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
+| [#16087](https://github.com/react/react/issues/16087) | An umbrella for memory leaks: old props and state stay in memory, and a leaked DOM node keeps its React tree. | 4 | 3 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#38408](https://github.com/react/react/issues/38408) | A state update that changes nothing can later undo an update made during render. | 3 | 1 | Open |
-| [#37762](https://github.com/react/react/issues/37762) | With two roots, a delayed Suspense commit can throw because an effect of the other root updated the first one. | 3 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
-| [#25814](https://github.com/react/react/issues/25814) | With startTransition, a newer update waits until the outdated one has rendered. | 3 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#37762](https://github.com/react/react/issues/37762) | With two roots, a delayed Suspense commit can throw because an effect of the other root updated the first one. | 3 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
+| [#25814](https://github.com/react/react/issues/25814) | With startTransition, a newer update waits until the outdated one has rendered. | 3 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#17609](https://github.com/react/react/issues/17609) | A controlled number input is cleared on blur after typing "12..". | 3 | 1 | Open |
 | [#21668](https://github.com/react/react/issues/21668) | Can a transition starve if something keeps interrupting it? | 3 | 2 | Open |
-| [#38701](https://github.com/react/react/issues/38701) | Adding or changing a ref on a Fragment does nothing if its child element is the same object as before. | 2 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#38701](https://github.com/react/react/issues/38701) | Adding or changing a ref on a Fragment does nothing if its child element is the same object as before. | 2 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#38396](https://github.com/react/react/issues/38396) | Rarely, a delayed Suspense commit throws 'Cannot commit the same tree as before'. | 2 | 1 | Open |
-| [#38252](https://github.com/react/react/issues/38252) | Methods of a Fragment ref can read what a suspended transition rendered, and throw or answer wrongly. | 2 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
-| [#37610](https://github.com/react/react/issues/37610) | Comparing a Fragment ref's position gives another answer after every other render. | 2 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#38252](https://github.com/react/react/issues/38252) | Methods of a Fragment ref can read what a suspended transition rendered, and throw or answer wrongly. | 2 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
+| [#37610](https://github.com/react/react/issues/37610) | Comparing a Fragment ref's position gives another answer after every other render. | 2 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#19860](https://github.com/react/react/issues/19860) | Controlled radios change with the arrow keys although the state stays the same. | 2 | 1 | Open |
 | [#18616](https://github.com/react/react/issues/18616) | Events don't work in a portal into another window. | 2 | 1 | Open |
-| [#18098](https://github.com/react/react/issues/18098) | Setting the same state renders once more, if there was an update before. | 2 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
-| [#14057](https://github.com/react/react/issues/14057) | Props of older renders stay in memory with hooks. | 2 | 1 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#18098](https://github.com/react/react/issues/18098) | Setting the same state renders once more, if there was an update before. | 2 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
+| [#14057](https://github.com/react/react/issues/14057) | Props of older renders stay in memory with hooks. | 2 | 1 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#12334](https://github.com/react/react/issues/12334) | [Chrome only] The step buttons of a number input count from its first value. | 2 | 1 | Open |
-| [#20088](https://github.com/react/react/issues/20088) | [Chrome only] Typing in an input and removing it keeps the whole tree in memory. | 2 | 2 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#20088](https://github.com/react/react/issues/20088) | [Chrome only] Typing in an input and removing it keeps the whole tree in memory. | 2 | 2 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#18116](https://github.com/react/react/issues/18116) | Memory of previous renders isn't released. | 2 | 2 | Open |
-| [#17581](https://github.com/react/react/issues/17581) | Browsers keep removed inputs for undo, and those keep React's fibers in memory. | 2 | 2 | Fixed by [the new design](BRANCH.md#-how-it-works) |
-| [#14962](https://github.com/react/react/issues/14962) | [Chrome only] A removed password input stays in memory with its component. | 2 | 2 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#17581](https://github.com/react/react/issues/17581) | Browsers keep removed inputs for undo, and those keep React's fibers in memory. | 2 | 2 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
+| [#14962](https://github.com/react/react/issues/14962) | [Chrome only] A removed password input stays in memory with its component. | 2 | 2 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#16494](https://github.com/react/react/issues/16494) | DevTools got confused when React disconnected the second fiber of a node. | 1 | 1 | Open |
 | [#11674](https://github.com/react/react/issues/11674) | Resetting a form while a controlled number input has the focus shows an old value. | 1 | 1 | Open |
 
@@ -171,27 +175,27 @@ By this branch, or by a newer version of React. Each still needs a test that pro
 | [#22692](https://github.com/react/react/issues/22692) | A context change in a layout effect right after hydration threw away the HTML of a boundary. | 3 | 2 | Real. If the code of a boundary isn't there yet, an urgent context change replaces its HTML with the fallback, also if nothing in it reads the context. We leave it like that: the old HTML could be wrong, and with `startTransition` it stays |
 | [#38106](https://github.com/react/react/issues/38106) | In development, the list of async operations on the server grows for as long as it runs. | 3 | 3 | Open |
 | [#29855](https://github.com/react/react/issues/29855) | In act(), use() together with useDeferredValue takes about five seconds if the input changes twice. | 3 | 3 | Fixed in [`7956e64`](https://github.com/sebmck/react/commit/7956e64885) |
-| [#26886](https://github.com/react/react/issues/26886) | A promise rendered at the root crashes, or never resolves if the component created it in its own state. | 3 | 3 | The crash is gone, also with React today. A promise that a component creates in its own state still never resolves, because React doesn't keep the state of a component that suspends before it's on the page. We leave it like that |
-| [#21802](https://github.com/react/react/issues/21802) | After an error and a redirect, the old page stayed next to the new one, outside of React's control. | 3 | 3 | Can't be shown: right in six variants, also with React today. Its reporters needed Blitz for it |
+| [#26886](https://github.com/react/react/issues/26886) | A promise rendered at the root crashes, or never resolves if the component created it in its own state. | 3 | 3 | The crash is gone, also with upstream React at the time of review. A promise that a component creates in its own state still never resolves, because React doesn't keep the state of a component that suspends before it's on the page. We leave it like that |
+| [#21802](https://github.com/react/react/issues/21802) | After an error and a redirect, the old page stayed next to the new one, outside of React's control. | 3 | 3 | Can't be shown: right in six variants, also with upstream React at the time of review. Its reporters needed Blitz for it |
 | [#21801](https://github.com/react/react/issues/21801) | If the browser restores a form, after going back or duplicating a tab, controlled checkboxes and radios don't match the state. | 3 | 3 | Fixed in [`83cfa3f`](https://github.com/sebmck/react/commit/83cfa3f62a) |
 | [#20065](https://github.com/react/react/issues/20065) | [Chrome with an input method, Windows and macOS] onCompositionEnd isn't called if the app changes the value while composing. | 3 | 3 | Fixed in [`db755c6`](https://github.com/sebmck/react/commit/db755c6db2) |
-| [#10109](https://github.com/react/react/issues/10109) | Moving the mouse from a disabled button to another element doesn't call onMouseEnter. | 3 | 3 | Can't be shown anymore, also with React today. Chromium, Firefox and WebKit send the mouse events of disabled buttons now |
+| [#10109](https://github.com/react/react/issues/10109) | Moving the mouse from a disabled button to another element doesn't call onMouseEnter. | 3 | 3 | Can't be shown anymore, also with upstream React at the time of review. Chromium, Firefox and WebKit send the mouse events of disabled buttons now |
 | [#19419](https://github.com/react/react/issues/19419) | onMouseEnter isn't called if the mouse comes from a disabled button. | 3 | 4 | Can't be shown anymore, see #10109 |
 | [#13956](https://github.com/react/react/issues/13956) | onMouseEnter isn't called for what's below an element that was removed. | 3 | 4 | Fixed in [`e63eebd`](https://github.com/sebmck/react/commit/e63eebdfb6) |
 | [#37697](https://github.com/react/react/issues/37697) | After writing a file in an async action, isPending stays true for about 17 seconds. | 2 | 2 | Open. It needs a real file dialog |
 | [#31566](https://github.com/react/react/issues/31566) | In one case, React doesn't start loading the siblings of a component that suspends with use(), but does if it throws the promise. | 2 | 2 | Open |
-| [#26069](https://github.com/react/react/issues/26069) | Removing a focused input keeps its component in memory. | 2 | 2 | Fixed by [the new design](BRANCH.md#-how-it-works) |
+| [#26069](https://github.com/react/react/issues/26069) | Removing a focused input keeps its component in memory. | 2 | 2 | See [sebmck’s design](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/BRANCH.md#-how-it-works) |
 | [#18502](https://github.com/react/react/issues/18502) | If the server selected another radio button, onChange does not fire and nothing warns. | 2 | 2 | Fixed in [`bbc0a1f`](https://github.com/sebmck/react/commit/bbc0a1fb5b) |
-| [#13212](https://github.com/react/react/issues/13212) | [Firefox only, IE and old Edge too] A controlled select can't be changed with the mouse if an event updates state. | 2 | 2 | Can't be shown anymore, also with React today. With a real mouse in Firefox, each option can be chosen while mouse and focus events update the state, and the options too |
+| [#13212](https://github.com/react/react/issues/13212) | [Firefox only, IE and old Edge too] A controlled select can't be changed with the mouse if an event updates state. | 2 | 2 | Can't be shown anymore, also with upstream React at the time of review. With a real mouse in Firefox, each option can be chosen while mouse and focus events update the state, and the options too |
 | [#12989](https://github.com/react/react/issues/12989) | [only needed for Safari on iPhones] React sets an empty onclick on every element with onClick. | 2 | 2 | Open. Whether Safari on iPhones still needs it can only be seen on one |
 | [#28443](https://github.com/react/react/issues/28443) | "Should have a queue" was thrown in a React Native app while its code was edited. | 2 | 3 | Open |
-| [#24634](https://github.com/react/react/issues/24634) | If many siblings throw and something updates in between, React renders them again and again and never shows the error. | 2 | 3 | Not shown. In our test, React stops at the first component that throws, also React today |
+| [#24634](https://github.com/react/react/issues/24634) | If many siblings throw and something updates in between, React renders them again and again and never shows the error. | 2 | 3 | Not shown. In our test, React stops at the first component that throws, also upstream React at the time of review |
 | [#21349](https://github.com/react/react/issues/21349) | [Windows, Chrome with a Chinese input method] Typing a symbol calls onChange twice if the app changes the value in onChange. | 2 | 3 | Open |
 | [#18752](https://github.com/react/react/issues/18752) | onLoad of an iframe isn't called when moving it makes it load again. | 2 | 3 | Open |
 | [#16566](https://github.com/react/react/issues/16566) | [Chrome, not Firefox] onMouseEnter is missing if what was under the mouse is removed. | 2 | 3 | Fixed in [`e63eebd`](https://github.com/sebmck/react/commit/e63eebdfb6) |
 | [#12073](https://github.com/react/react/issues/12073) | Notes for React Native's new renderer: event handlers are updated while rendering, not in the commit. | 2 | 3 | Open |
 | [#6951](https://github.com/react/react/issues/6951) | [Firefox only] A controlled select with multiple needs two clicks if onFocus sets state. | 2 | 3 | Fixed in [`f788b6e`](https://github.com/sebmck/react/commit/f788b6eafa) |
-| [#15019](https://github.com/react/react/issues/15019) | The browser froze if React.lazy resolved to undefined. | 1 | 1 | Can't be shown anymore, also with React today. It loads once and throws one error |
+| [#15019](https://github.com/react/react/issues/15019) | The browser froze if React.lazy resolved to undefined. | 1 | 1 | Can't be shown anymore, also with upstream React at the time of review. It loads once and throws one error |
 | [#22650](https://github.com/react/react/issues/22650) | An error in an effect cleanup during unmount of a test renderer root logs an internal React error. | 1 | 2 | Open |
 | [#18434](https://github.com/react/react/issues/18434) | A backwards SuspenseList without a tail waits for the rows at the top. | 1 | 2 | Open |
 | [#13876](https://github.com/react/react/issues/13876) | [Safari only, old Edge too] Changing defaultChecked also changes the checkbox. | 1 | 2 | Open |
@@ -200,7 +204,7 @@ By this branch, or by a newer version of React. Each still needs a test that pro
 
 ## Needs a decision
 
-Fixing these changes how React behaves, or adds an API. This branch [doesn't do that](BRANCH.md#-this-has-to-stay-react) without a good reason.
+These reports involve public behavior or a new API. Check the [compatibility notes](BRANCH.md#compatibility) before proposing a change.
 
 | Issue | Problem | Impact | Effort | State |
 | --- | --- | --- | --- | --- |
@@ -210,9 +214,9 @@ Fixing these changes how React behaves, or adds an API. This branch [doesn't do 
 | [#34966](https://github.com/react/react/issues/34966) | Waiting for the whole page before sending it still gives hidden content and scripts for large boundaries. | 4 | 2 | Open |
 | [#22794](https://github.com/react/react/issues/22794) | onWheel, onTouchStart and onTouchMove can't prevent scrolling, because React's listeners are passive. | 4 | 3 | Open |
 | [#19637](https://github.com/react/react/issues/19637) | Collects cases for and against events that bubble from a portal to its React parents. | 4 | 3 | Open |
-| [#12363](https://github.com/react/react/issues/12363) | Removing a focused element doesn't call onBlur on its parents. | 4 | 3 | Stays as it is, see [the decisions](BRANCH.md#-decisions) |
+| [#12363](https://github.com/react/react/issues/12363) | Removing a focused element doesn't call onBlur on its parents. | 4 | 3 | Stays as it is, see [the decisions](BRANCH.md#decisions) |
 | [#11896](https://github.com/react/react/issues/11896) | React copies the value of controlled inputs into the value attribute, and that's behind many bugs with browsers. | 4 | 3 | Open |
-| [#9142](https://github.com/react/react/issues/9142) | onBlur isn't called if the focused button is disabled or removed. | 4 | 3 | Stays as it is, see [the decisions](BRANCH.md#-decisions) |
+| [#9142](https://github.com/react/react/issues/9142) | onBlur isn't called if the focused button is disabled or removed. | 4 | 3 | Stays as it is, see [the decisions](BRANCH.md#decisions) |
 | [#8938](https://github.com/react/react/issues/8938) | [iOS only] Clear on a date input sets it back to the old value. | 4 | 3 | Open |
 | [#6436](https://github.com/react/react/issues/6436) | Asks for a way to choose passive or active listeners. | 4 | 3 | Open |
 | [#37091](https://github.com/react/react/issues/37091) | Asks for a build with only ES modules. | 4 | 4 | Open |
@@ -354,7 +358,7 @@ Fixing these changes how React behaves, or adds an API. This branch [doesn't do 
 
 ## Somewhere else
 
-The cause is in a browser or in a part of React that this branch doesn't change.
+The original review attributed these reports to a browser or a separate part of the toolchain.
 
 | Issue | Problem | Why |
 | --- | --- | --- |
@@ -370,7 +374,7 @@ The cause is in a browser or in a part of React that this branch doesn't change.
 | [#21212](https://github.com/react/react/issues/21212) | VoiceOver on iOS reads the old text of a heading after an update. | A WebKit bug (190437); writing textContent instead would avoid it, but makes every text update slower. |
 | [#20770](https://github.com/react/react/issues/20770) | [Chrome only] Disabling the focused button stops a smooth scroll that just started. | The browser stops it when the focused element is disabled. Calling blur() first avoids it. |
 | [#38538](https://github.com/react/react/issues/38538) | The compiler skips a component that contains a generator function. | React Compiler. |
-| [#25533](https://github.com/react/react/issues/25533) | Asks for a compiler that writes elements as objects and not as calls to jsx(). | It's a build tool. The element templates in BRANCH.md go much further. |
+| [#25533](https://github.com/react/react/issues/25533) | Asks for a compiler that writes elements as objects and not as calls to jsx(). | This is a compiler request. |
 | [#19611](https://github.com/react/react/issues/19611) | [JAWS and NVDA] Text in a portal is read as clickable, because its container has a click listener. | The screen reader guesses from listeners. If the empty onclick from #12989 goes away, test it again. |
 | [#13798](https://github.com/react/react/issues/13798) | [JAWS with IE 11] Paragraphs are read as clickable. | The browser is gone, and what's left of it is #19611. |
 | [#22314](https://github.com/react/react/issues/22314) | The webpack plugin for Server Components makes too many small chunks. | How to split chunks is up to the bundler or framework. |
@@ -403,7 +407,7 @@ It works as intended, the app has to change something, React has fixed it since,
 
 | Issue | Problem | Why |
 | --- | --- | --- |
-| [#37967](https://github.com/react/react/issues/37967) | An update made during render is lost if an earlier update with the same value is still queued at another priority. | React fixed it with #36981, after 19.3.1. The page from the issue is wrong with 19.3.1, and right with React today and with this branch. |
+| [#37967](https://github.com/react/react/issues/37967) | An update made during render is lost if an earlier update with the same value is still queued at another priority. | React fixed it with #36981, after 19.3.1. The page from the issue is wrong with 19.3.1, and right with upstream React at the time of review and with the inherited code. |
 | [#38035](https://github.com/react/react/issues/38035) | A transition waits for the final deferred value instead of showing the initial one first. | Fixed on main by e358bedd83 (#38265), which the branch has, with two tests in ReactDeferredValue-test.js. The issue can be closed. |
 | [#37830](https://github.com/react/react/issues/37830) | A navigation in Next.js sometimes never appeared until something else updated. | Fixed by #36134: the branch records a ping during render. The report is about 19.2. |
 | [#37805](https://github.com/react/react/issues/37805) | Same as #37830, with another version of Next.js. | Fixed by #36134, which is on the branch. |

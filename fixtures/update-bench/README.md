@@ -1,6 +1,8 @@
 # Update Benchmark
 
-Compares two or more builds of React: how long updates take, how large React is, and whether random apps behave the same.
+Compare two or more React builds for update time, bundle size and behavior. The [performance report for `experimenting-react-perfs`](../../BRANCH_PERFORMANCE.md#reproduce-the-results) gives the exact revisions, workloads and commands for the charts in the [branch guide](../../BRANCH.md).
+
+The [original benchmark suite](https://github.com/sebmck/react/blob/b4365660b1eae24eb62c930550b6618df85cad62/fixtures/update-bench) came from [Sebastian McKenzie and contributors](../../BRANCH.md#credits). It includes the page scenarios, repeated updates and bundle-size measurements. This fork added [form replay](replay-inputs.js), more update cases and the [optional split client build](#parallel-compilation-of-the-dom-client).
 
 ## Prerequisites
 
@@ -16,11 +18,11 @@ yarn playwright install chromium
 Then make a build of each version you want to compare:
 
 ```sh
-yarn build-react /tmp/before main
+yarn build-react /tmp/before b4365660b1
 yarn build-react /tmp/after
 ```
 
-The first one builds a branch or commit, the second one your files as they are now. Both work in a temporary copy, so nothing in your checkout changes. `DEV=1` makes a development build with the runtime of Fast Refresh, and `SERVER=1` adds `react-dom/server`. `CHANNEL=stable` builds what npm has, instead of the experimental channel. The scripts only compare builds of the same channel.
+The first command builds this fork’s starting revision. The second uses your current checkout, including local edits. Both work in a temporary copy, so nothing in your checkout changes. `DEV=1` makes a development build with the runtime of Fast Refresh, and `SERVER=1` adds `react-dom/server`. `CHANNEL=stable` builds what npm has, instead of the experimental channel. The scripts only compare builds of the same channel.
 
 All builds remember each file that they compiled, in the temporary folder of the system. So with the files of an earlier build, only the changed ones are compiled again.
 
@@ -113,11 +115,11 @@ Each takes the folders of the builds. The first is what the others are compared 
 | `LIBRARIES=/tmp/libraries node library-tests.js /tmp/after` | Runs the tests of 33 libraries, such as MUI, React Aria, react-router, Lexical and react-three-fiber, and prints what fails, but not with React today and not on purpose. It downloads and installs those that aren't there yet, and runs their code in a sandbox, so it needs Linux. With `BEFORE=<the logs of another build>` it also prints which tests got slower. With `--production` it runs React's production files, and with `--modules` the ES modules that Vite takes. Both add an `act` from outside, and compare with React today's production files. 1,038 of the 71,121 tests fail with those too, so they can't find anything, and 780 of them are Apollo's. react-three-fiber and react-pdf have their own copy of React's renderer, so they only test `react` and `scheduler`. Make the build with `COMPLETE=1 CHANNEL=stable`. The top of [library-tests.js](library-tests.js) says what else it needs, and [libraries.js](library-tests/libraries.js) has the versions and what's different on purpose. |
 | `yarn check-devtools /tmp/after` | Runs the DevTools tests with a build, and lists which failed. `yarn check-devtools /tmp/after store-test` runs only those files. Without arguments, it says which build it needs. |
 | `yarn coverage /tmp/coverage` | How much of React runs in at least one check, and what never does: its own tests, random apps, pages from a server, three browsers and the benchmarks, each with a build that writes down what ran. It also counts how many tests and apps use each feature. `LIBRARIES=/tmp/libraries` adds the tests of libraries, and `GUIDE=../../BRANCH_TESTING.md` puts the tables into the guide. `--only tests` runs only some, and `--report` only reads the results again. It takes about 20 minutes with 32 cores. A line that ran can still be wrong without any test noticing. `yarn test-coverage` checks that it can't pass off numbers that are too low. |
-| `yarn test-all` | Runs React's own tests in five setups, and lists what failed in each. `yarn test-all stable experimental` runs only those, and `yarn test-all stable -- ReactHooks` only some tests. Known failures are in [BRANCH.md](../../BRANCH.md#-tests). |
+| `yarn test-all` | Runs React's own tests in five setups, and lists what failed in each. `yarn test-all stable experimental` runs only those, and `yarn test-all stable -- ReactHooks` only some tests. See the [local test matrix](../../BRANCH_TESTING.md). |
 | `yarn trace-app /tmp/before /tmp/after 42 all --component r/2/5` | Runs one app that `compare-apps` found again, and shows what each build did to a component, or each call of a function in React. The top of [trace-app.js](trace-app.js) has its options. |
 | `yarn test-without <commit> ReactHooks` | Runs tests with a change to the source and without it, to see if they check it. What's after the commit goes to `yarn test`, and `uncommitted` instead of a commit takes what isn't committed yet. It works in a temporary copy. |
 
-`PROFILE=1` in front of `rows` or `updates` shows which functions make the difference, see [BRANCH.md](../../BRANCH.md#-profiling).
+`PROFILE=1` in front of `rows` or `updates` shows which functions make the difference, see [profiling an update](../../BRANCH_PERFORMANCE.md#profiling-an-update).
 
 `yarn check-es-modules /tmp/after` checks that an app gets one copy of React, no matter how it and its libraries import it. It needs a build with the development and the production files. It skips bundlers that aren't installed, and says which. To include Vite, add a folder that has it in `node_modules`. It also builds the app with plugins that give Node's `process` to every file, and checks that they don't find it in React. For Rollup and Vite, that folder also needs `rollup-plugin-polyfill-node` or `vite-plugin-node-polyfills`. It can also have `parcel`, and `vitest`: version 3 with Vite 5 is the one that once got two copies.
 
@@ -141,12 +143,12 @@ It has nothing for the other benchmarks. `floor.js` says what the difference is 
 COMMITS=<before>,<after> node floor.js /tmp/before /tmp/after by-hand --only 'first click'
 ```
 
-For a release, `floor-report.js` measures all of it in Chromium, Firefox and WebKit, and writes [the section about it](../../BRANCH_PERFORMANCE.md#how-far-from-the-floor) and the files for its pictures. It takes about an hour, and can go on if it's stopped:
+For an optional comparison with hand-written DOM operations, `floor-report.js` measures all of it in Chromium, Firefox and WebKit, and writes [the section about it](../../BRANCH_PERFORMANCE.md#how-far-from-the-floor) and the files for its pictures. It takes about an hour, and can go on if it's stopped:
 
 ```sh
-node floor-report.js names /tmp/floor <commit of React today> <commit of the release>
-node floor-report.js measure /tmp/floor /tmp/today /tmp/release
-node floor-report.js write /tmp/floor --label 'release 20' --commit e3aeae89e4
+node floor-report.js names /tmp/floor 599f5cd016 de4c4629ed
+node floor-report.js measure /tmp/floor /tmp/upstream /tmp/fork
+node floor-report.js write /tmp/floor --label 'experimenting-react-perfs' --commit de4c4629ed
 ```
 
 No version of React gets all the way there. V8 can optimize a loop that only ever calls one component more than one that has to work for all of them, so the floor of nested components is lower than it could be in practice.

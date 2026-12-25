@@ -181,7 +181,7 @@ function createTables(result) {
     'coverage-gaps': gaps,
     'coverage-features': others,
     'coverage-version':
-      `These numbers are from [${commit.slice(0, 10)}](https://github.com/sebmck/react/commit/${commit}), ` +
+      `These numbers are from [${commit.slice(0, 10)}](https://github.com/suveshmoza/react/commit/${commit}), ` +
       'in the stable channel. Of `react-dom/client`, nothing reaches ' +
       `${formatNumber(client.allFunctions - client.functions)} functions and ` +
       `${formatNumber(client.allBranches - client.branches)} branches.`,

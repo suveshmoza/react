@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="266" viewBox="0 0 880 266" role="img" aria-labelledby="title desc">
+<title id="title">Restoring a form during hydration</title><desc id="desc">Chromium  ·  Median milliseconds over 5 rounds  ·  Shorter is better</desc>
+<rect width="880" height="266" rx="16" fill="#f5f8fc"/>
+<g font-family="system-ui, sans-serif" fill="#12243a" style="font-variant-numeric:tabular-nums">
+<text x="30" y="43" font-size="25" font-weight="700" fill="#12243a" text-anchor="start">Restoring a form during hydration</text>
+<text x="850" y="41" font-size="14" font-weight="600" fill="#455c75" text-anchor="end">sebmck · b4365660b1    /    suveshmoza · de4c4629ed</text>
+<text x="30" y="71" font-size="16" font-weight="450" fill="#455c75" text-anchor="start">Chromium  ·  Median milliseconds over 5 rounds  ·  Shorter is better</text>
+<path d="M30 93H850 M440 112V240" stroke="#dfe7f0"/>
+<text x="30" y="130" font-size="19" font-weight="650" fill="#12243a" text-anchor="start">500 fields</text>
+<text x="30" y="168" font-size="16" font-weight="500" fill="#12243a" text-anchor="start">sebmck</text>
+<rect x="149" y="154" width="179" height="16" rx="4" fill="#dfe7f0"/>
+<rect x="149" y="154" width="24.61" height="16" rx="4" fill="#8061cc"/>
+<text x="423" y="168" font-size="17" font-weight="650" fill="#12243a" text-anchor="end">610.10</text>
+<text x="30" y="214" font-size="16" font-weight="700" fill="#007662" text-anchor="start">suveshmoza</text>
+<rect x="149" y="200" width="179" height="16" rx="4" fill="#dfe7f0"/>
+<rect x="149" y="200" width="2.86" height="16" rx="4" fill="#007662"/>
+<text x="423" y="214" font-size="17" font-weight="650" fill="#007662" text-anchor="end">71.00</text>
+<text x="456" y="130" font-size="19" font-weight="650" fill="#12243a" text-anchor="start">1,000 fields</text>
+<text x="456" y="168" font-size="16" font-weight="500" fill="#12243a" text-anchor="start">sebmck</text>
+<rect x="575" y="154" width="179" height="16" rx="4" fill="#dfe7f0"/>
+<rect x="575" y="154" width="179.00" height="16" rx="4" fill="#8061cc"/>
+<text x="849" y="168" font-size="17" font-weight="650" fill="#12243a" text-anchor="end">4438.30</text>
+<text x="456" y="214" font-size="16" font-weight="700" fill="#007662" text-anchor="start">suveshmoza</text>
+<rect x="575" y="200" width="179" height="16" rx="4" fill="#dfe7f0"/>
+<rect x="575" y="200" width="11.14" height="16" rx="4" fill="#007662"/>
+<text x="849" y="214" font-size="17" font-weight="650" fill="#007662" text-anchor="end">276.30</text>
+</g></svg>

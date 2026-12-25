@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="364" viewBox="0 0 880 364" role="img" aria-labelledby="title desc">
+<title id="title">The initial Fiber layout</title>
+<desc id="desc">16 fields grouped by role. Optional values that cannot fit inline use a WeakMap keyed by the Fiber.</desc>
+<rect width="880" height="364" rx="16" fill="#0d1726"/>
+<g font-family="system-ui, sans-serif" fill="#f1f6fd">
+<text x="30" y="43" font-size="25" font-weight="700">The 16 fields of a new Fiber</text>
+<text x="850" y="41" font-size="15" fill="#adc0d4" text-anchor="end">Grouped by role</text>
+<text x="30" y="96" font-size="17" font-weight="600">Identity</text>
+<rect x="156" y="71" width="66" height="38" rx="7" fill="#24344a"/>
+<text x="189" y="95" font-size="16" font-family="monospace" text-anchor="middle">tag</text>
+<rect x="232" y="71" width="66" height="38" rx="7" fill="#24344a"/>
+<text x="265" y="95" font-size="16" font-family="monospace" text-anchor="middle">key</text>
+<rect x="308" y="71" width="146" height="38" rx="7" fill="#24344a"/>
+<text x="381" y="95" font-size="16" font-family="monospace" text-anchor="middle">elementType</text>
+<rect x="464" y="71" width="86" height="38" rx="7" fill="#24344a"/>
+<text x="507" y="95" font-size="16" font-family="monospace" text-anchor="middle">index</text>
+<text x="30" y="148" font-size="17" font-weight="600">Tree links</text>
+<rect x="156" y="123" width="96" height="38" rx="7" fill="#24344a"/>
+<text x="204" y="147" font-size="16" font-family="monospace" text-anchor="middle">return</text>
+<rect x="262" y="123" width="86" height="38" rx="7" fill="#24344a"/>
+<text x="305" y="147" font-size="16" font-family="monospace" text-anchor="middle">child</text>
+<rect x="358" y="123" width="106" height="38" rx="7" fill="#24344a"/>
+<text x="411" y="147" font-size="16" font-family="monospace" text-anchor="middle">sibling</text>
+<rect x="474" y="123" width="126" height="38" rx="7" fill="#24344a"/>
+<text x="537" y="147" font-size="16" font-family="monospace" text-anchor="middle">alternate</text>
+<text x="30" y="200" font-size="17" font-weight="600">Data</text>
+<rect x="156" y="175" width="126" height="38" rx="7" fill="#24344a"/>
+<text x="219" y="199" font-size="16" font-family="monospace" text-anchor="middle">stateNode</text>
+<rect x="292" y="175" width="166" height="38" rx="7" fill="#24344a"/>
+<text x="375" y="199" font-size="16" font-family="monospace" text-anchor="middle">memoizedProps</text>
+<rect x="468" y="175" width="166" height="38" rx="7" fill="#24344a"/>
+<text x="551" y="199" font-size="16" font-family="monospace" text-anchor="middle">memoizedState</text>
+<text x="30" y="252" font-size="17" font-weight="600">Work</text>
+<rect x="156" y="227" width="76" height="38" rx="7" fill="#24344a"/>
+<text x="194" y="251" font-size="16" font-family="monospace" text-anchor="middle">mode</text>
+<rect x="242" y="227" width="86" height="38" rx="7" fill="#24344a"/>
+<text x="285" y="251" font-size="16" font-family="monospace" text-anchor="middle">flags</text>
+<rect x="338" y="227" width="156" height="38" rx="7" fill="#24344a"/>
+<text x="416" y="251" font-size="16" font-family="monospace" text-anchor="middle">subtreeFlags</text>
+<rect x="504" y="227" width="86" height="38" rx="7" fill="#24344a"/>
+<text x="547" y="251" font-size="16" font-family="monospace" text-anchor="middle">lanes</text>
+<rect x="600" y="227" width="136" height="38" rx="7" fill="#24344a"/>
+<text x="668" y="251" font-size="16" font-family="monospace" text-anchor="middle">childLanes</text>
+<path d="M30 286H850" stroke="#24344a"/>
+<text x="30" y="329" font-size="17" font-weight="650" fill="#5de3c2">WeakMap</text>
+<text x="156" y="329" font-size="16">Resolved type, ref, queue and dependencies when they need extra storage</text>
+</g></svg>

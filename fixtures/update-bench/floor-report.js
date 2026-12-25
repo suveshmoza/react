@@ -589,7 +589,7 @@ ${PICTURES.map(picture =>
 
 </details>
 
-**How it's measured:** with ${label}, commit [\`${commit.slice(0, 7)}\`](https://github.com/sebmck/react/commit/${commit}), on Linux and not on the Mac that the other graphs are from. Each time is the median of ${rounds} runs, and of ${2 * rounds} for the first click. In the pictures, the length is that time, and how it's split comes from a profile. "Many updates" is after 40,000. Safari itself isn't measured, only its engine, and its clock only has whole milliseconds. \`floor-report.js\` writes this section, see [the README](fixtures/update-bench/README.md#how-far-it-is-from-the-floor).
+Measured with ${label} at [\`${commit.slice(0, 7)}\`](https://github.com/suveshmoza/react/commit/${commit}). Each time is the median of ${rounds} runs, and of ${2 * rounds} for the first click. In the pictures, the length is that time, and how it's split comes from a profile. "Many updates" is after 40,000. Safari itself isn't measured, only its engine, and its clock only has whole milliseconds. \`floor-report.js\` writes this section, see [the README](fixtures/update-bench/README.md#how-far-it-is-from-the-floor).
 `;
   fs.writeFileSync(
     GUIDE,
