@@ -2012,8 +2012,8 @@ describe('ReactDOMFizzStaticBrowser', () => {
       return <section>{children}</section>;
     }
 
-    function Wait({children, readyAt = 2}) {
-      if (stage < readyAt) {
+    function Wait({children, readyStage = 2}) {
+      if (stage < readyStage) {
         React.use(never);
       }
       return children;
@@ -2060,7 +2060,7 @@ describe('ReactDOMFizzStaticBrowser', () => {
       const app = (
         <main>
           <Suspense fallback="Loading">
-            <Wait readyAt={1}>
+            <Wait readyStage={1}>
               <link rel="stylesheet" href="sheet" precedence="default" />
               <style href="style" precedence="default">
                 {'.a{}'}
@@ -2150,7 +2150,7 @@ describe('ReactDOMFizzStaticBrowser', () => {
           <main>
             <Suspense fallback="Loading">
               <div>
-                <Wait readyAt={1}>A</Wait>
+                <Wait readyStage={1}>A</Wait>
                 <Wait>B</Wait>
               </div>
               <Wrapper sync={sync}>

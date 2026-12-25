@@ -50,6 +50,11 @@ import {
   IdleEventPriority,
   ConcurrentRoot,
 } from 'react-reconciler/constants';
+import {
+  getFiberType,
+  getFiberUpdateQueue,
+} from 'react-reconciler/src/ReactFiberPermanentFiber';
+import {ClassComponent, HostRoot} from 'react-reconciler/src/ReactWorkTags';
 import * as DefaultConfig from './ReactFiberConfigNoop';
 
 import ReactSharedInternals from 'shared/ReactSharedInternals';
@@ -1580,38 +1585,20 @@ function createReactNoop(
       }
 
       function logFiber(fiber: Fiber, depth: number) {
+        const type = getFiberType(fiber);
         log(
           '  '.repeat(depth) +
             '- ' +
-            // need to explicitly coerce Symbol to a string
-            (fiber.type ? fiber.type.name || fiber.type.toString() : '[root]'),
-          // $FlowFixMe[unsafe-addition]
-          '[' +
-            // $FlowFixMe[prop-missing]
-            fiber.childExpirationTime +
-            (fiber.pendingProps ? '*' : '') +
-            // $FlowFixMe[incompatible-type]
-            ']',
+            (type ? type.name || type.toString() : '[root]'),
+          '[' + fiber.childLanes + (fiber.lanes ? '*' : '') + ']',
         );
-        if (fiber.updateQueue) {
-          logUpdateQueue(
-            // $FlowFixMe[incompatible-type]
-            fiber.updateQueue,
-            depth,
-          );
+        // Only these fibers store a class-style update queue.
+        if (fiber.tag === ClassComponent || fiber.tag === HostRoot) {
+          const queue = getFiberUpdateQueue(fiber);
+          if (queue !== null) {
+            logUpdateQueue(queue, depth);
+          }
         }
-        // const childInProgress = fiber.progressedChild;
-        // if (childInProgress && childInProgress !== fiber.child) {
-        //   log(
-        //     '  '.repeat(depth + 1) + 'IN PROGRESS: ' + fiber.pendingWorkPriority,
-        //   );
-        //   logFiber(childInProgress, depth + 1);
-        //   if (fiber.child) {
-        //     log('  '.repeat(depth + 1) + 'CURRENT');
-        //   }
-        // } else if (fiber.child && fiber.updateQueue) {
-        //   log('  '.repeat(depth + 1) + 'CHILDREN');
-        // }
         if (fiber.child) {
           logFiber(fiber.child, depth + 1);
         }

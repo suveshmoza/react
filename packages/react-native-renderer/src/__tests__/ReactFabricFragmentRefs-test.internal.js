@@ -144,14 +144,9 @@ describe('Fabric FragmentRefs', () => {
     });
 
     it('observes children, newly added children', async () => {
-      let logs = [];
-      const observer = {
-        observe: entry => {
-          // Here we reference internals because we don't need to mock the native observer
-          // We only need to test that each child node is observed on insertion
-          logs.push(entry.__internalInstanceHandle.pendingProps.nativeID);
-        },
-      };
+      const first = React.createRef();
+      const second = React.createRef();
+      const observer = {observe: jest.fn(), unobserve: jest.fn()};
       function Test({showB}) {
         const fragmentRef = React.useRef(null);
         React.useEffect(() => {
@@ -164,8 +159,8 @@ describe('Fabric FragmentRefs', () => {
         return (
           <View nativeID="parent">
             <React.Fragment ref={fragmentRef}>
-              <View nativeID="A" />
-              {showB && <View nativeID="B" />}
+              <View ref={first} nativeID="A" />
+              {showB && <View ref={second} nativeID="B" />}
             </React.Fragment>
           </View>
         );
@@ -174,12 +169,14 @@ describe('Fabric FragmentRefs', () => {
       await act(() => {
         ReactFabric.render(<Test showB={false} />, 11, null, true);
       });
-      expect(logs).toEqual(['A']);
-      logs = [];
+      expect(observer.observe).toHaveBeenCalledTimes(1);
+      expect(observer.observe.mock.calls[0][0]).toBe(first.current);
+      observer.observe.mockClear();
       await act(() => {
         ReactFabric.render(<Test showB={true} />, 11, null, true);
       });
-      expect(logs).toEqual(['B']);
+      expect(observer.observe).toHaveBeenCalledTimes(1);
+      expect(observer.observe.mock.calls[0][0]).toBe(second.current);
     });
   });
 });

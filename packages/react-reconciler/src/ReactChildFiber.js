@@ -95,7 +95,10 @@ import {hasSameAttributes} from './ReactFiberHostUpdate';
 import {hasChangedProvider, mayReadContext} from './ReactFiberNewContext';
 import is from 'shared/objectIs';
 import hasOwn from 'shared/hasOwn';
-import {includesSomeLane} from './ReactFiberLane';
+import {
+  includesOnlyViewTransitionEligibleLanes,
+  includesSomeLane,
+} from './ReactFiberLane';
 import {getIsHydrating} from './ReactFiberHydrationContext';
 import {
   isPausedRenderId,
@@ -105,6 +108,7 @@ import {
   reuseMountedChildren,
   compareMemo,
   currentRenderSlotBits,
+  currentRootRenderLanes,
 } from './ReactFiberPausedRender';
 import {pushTreeFork} from './ReactFiberTreeContext';
 import {
@@ -1737,6 +1741,9 @@ function isUnchangedHostLeaf(
     (enableProfilerTimer && (child.mode & ProfileMode) !== NoMode) ||
     (child.flags & MaySuspendCommit) !== NoFlags ||
     getIsHydrating() ||
+    // A sibling may animate even when the leaf's attributes are equal.
+    // Keep its HostUpdate for the commit, including after a pause.
+    includesOnlyViewTransitionEligibleLanes(currentRootRenderLanes) ||
     !canSkipUpdate(child.elementType)
   ) {
     return false;
@@ -1748,19 +1755,25 @@ function isUnchangedHostLeaf(
   ) {
     return false;
   }
-  const prevProps = child.memoizedProps;
-  const nextChildren = nextProps.children;
-  if (
-    nextChildren !== prevProps.children ||
-    (nextChildren !== null &&
-      (typeof nextChildren === 'object' ||
-        typeof nextChildren === 'function')) ||
-    (nextChildren === undefined &&
-      hasOwn(prevProps, 'children') !== hasOwn(nextProps, 'children'))
-  ) {
+  try {
+    const prevProps = child.memoizedProps;
+    const nextChildren = nextProps.children;
+    if (
+      nextChildren !== prevProps.children ||
+      (nextChildren !== null &&
+        (typeof nextChildren === 'object' ||
+          typeof nextChildren === 'function')) ||
+      (nextChildren === undefined &&
+        hasOwn(prevProps, 'children') !== hasOwn(nextProps, 'children'))
+    ) {
+      return false;
+    }
+    return hasSameAttributes(prevProps, nextProps);
+  } catch {
+    // Read the props again on the child's own fiber so an error belongs
+    // to the child and can be caught by its nearest boundary.
     return false;
   }
-  return hasSameAttributes(prevProps, nextProps);
 }
 
 // If the children are the same nodes in the same order, only the ones that

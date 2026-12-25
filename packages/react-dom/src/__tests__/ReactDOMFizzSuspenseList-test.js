@@ -1030,16 +1030,16 @@ describe('ReactDOMFizzSuspenseList', () => {
       ReactDOMFizzStatic = require('react-dom/static');
     });
 
-    function Row({name, readyAt = 0}) {
-      if (stage < readyAt) {
+    function Row({name, readyStage = 0}) {
+      if (stage < readyStage) {
         React.use(never);
       }
       return <p title={name}>{filler}</p>;
     }
 
-    const row = (name, readyAt) => (
+    const row = (name, readyStage) => (
       <Suspense key={name} fallback={<i title={'Loading ' + name} />}>
-        <Row name={name} readyAt={readyAt} />
+        <Row name={name} readyStage={readyStage} />
       </Suspense>
     );
 
@@ -1179,8 +1179,8 @@ describe('ReactDOMFizzSuspenseList', () => {
                 row('A'),
                 <Suspense key="B" fallback={<i title="Loading B" />}>
                   <div>
-                    <Row name="B" readyAt={1} />
-                    <Row name="C" readyAt={1} />
+                    <Row name="B" readyStage={1} />
+                    <Row name="C" readyStage={1} />
                   </div>
                 </Suspense>,
               ]}
@@ -1224,7 +1224,7 @@ describe('ReactDOMFizzSuspenseList', () => {
               <SuspenseList revealOrder="forwards" tail="visible">
                 {[row('A'), row('B')]}
               </SuspenseList>
-              <Row name="C" readyAt={1} />
+              <Row name="C" readyStage={1} />
             </Suspense>
           </div>
         );
@@ -1241,7 +1241,7 @@ describe('ReactDOMFizzSuspenseList', () => {
           <SuspenseList revealOrder="forwards" tail="visible">
             {[row('A'), row('B')]}
           </SuspenseList>
-          <Row name="C" readyAt={1} />
+          <Row name="C" readyStage={1} />
         </div>
       );
       const postponed = await prerender(app, null, true);
@@ -1571,7 +1571,11 @@ describe('ReactDOMFizzSuspenseList', () => {
         const app = (
           <Suspense fallback={<i title="Loading" />}>
             <div>
-              {list([row('A'), row('B'), <Row key="C" name="C" readyAt={1} />])}
+              {list([
+                row('A'),
+                row('B'),
+                <Row key="C" name="C" readyStage={1} />,
+              ])}
             </div>
           </Suspense>
         );
