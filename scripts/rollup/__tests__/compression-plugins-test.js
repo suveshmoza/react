@@ -133,6 +133,19 @@ describe('production ES module compression', () => {
     expect(later(x => x)).toBe(2);
   });
 
+  it('marks top-level Symbol.for and React base class factories pure', () => {
+    const {code} = compressVariables(false).renderChunk(`
+      var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
+      var Component = (function() { function Component() {} return Component; })();
+      var PureComponent = (function() { function PureComponent() {} return PureComponent; })();
+    `);
+    expect(code).toContain(
+      '/*#__PURE__*/ Symbol.for("react.transitional.element")'
+    );
+    expect(code).toContain('var Component = /*#__PURE__*/ (function()');
+    expect(code).toContain('var PureComponent = /*#__PURE__*/ (function()');
+  });
+
   it('initializes startup functions before use and leaves other declarations intact', () => {
     const {code} = compileStartFunctionsEarly().renderChunk(`
       const result = mount(4);

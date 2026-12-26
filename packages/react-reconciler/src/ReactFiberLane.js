@@ -959,7 +959,8 @@ type LaneGroup = {
   runningActions: number,
 };
 
-const laneInstances: LaneMap<LaneInstance | null> = createLaneMap(null);
+const laneInstances: LaneMap<LaneInstance | null> =
+  /*#__PURE__*/ createLaneMap(null);
 // The last one that wasn't needed anymore. Nothing but its lane was set, so the next lane
 // uses it again. Otherwise each update would create one.
 let unusedInstance: LaneInstance | null = null;

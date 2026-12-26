@@ -273,6 +273,52 @@ function shareLiterals(ast, edits) {
   }
 }
 
+// Re-annotate pure top-level initializers stripped by Closure so app bundlers
+// can tree-shake unused Symbol.for() constants and Component/PureComponent.
+const PURE_FACTORY_NAMES = new Set([
+  'createComponentClass',
+  'createPureComponentClass',
+]);
+
+const PURE_CLASS_NAMES = new Set(['Component', 'PureComponent']);
+
+function markPureTopLevelCalls(ast, edits) {
+  for (const statement of ast.program.body) {
+    if (statement.type !== 'VariableDeclaration') {
+      continue;
+    }
+    for (const declarator of statement.declarations) {
+      const init = declarator.init;
+      if (init === null || init.type !== 'CallExpression') {
+        continue;
+      }
+      const {callee, arguments: args} = init;
+      const isSymbolFor =
+        callee.type === 'MemberExpression' &&
+        !callee.computed &&
+        callee.object.type === 'Identifier' &&
+        callee.object.name === 'Symbol' &&
+        callee.property.name === 'for' &&
+        args.length === 1 &&
+        args[0].type === 'StringLiteral';
+      const isPureFactory =
+        args.length === 0 &&
+        ((callee.type === 'Identifier' &&
+          PURE_FACTORY_NAMES.has(callee.name)) ||
+          (callee.type === 'FunctionExpression' &&
+            declarator.id.type === 'Identifier' &&
+            PURE_CLASS_NAMES.has(declarator.id.name)));
+      if (isSymbolFor || isPureFactory) {
+        edits.push({
+          start: init.start,
+          end: init.start,
+          text: '/*#__PURE__*/ ',
+        });
+      }
+    }
+  }
+}
+
 function compressVariables(isDOMClient, splitDOMClient) {
   // A shared binding in the client would keep otherwise independent
   // functions from moving to the helpers module.
@@ -284,6 +330,7 @@ function compressVariables(isDOMClient, splitDOMClient) {
     renderChunk(code) {
       const ast = parse(code, {sourceType: 'module'});
       const edits = [];
+      markPureTopLevelCalls(ast, edits);
       if (isDOMClient) {
         // Keep local initializers in place. Hoisting their declarations
         // makes the parser read many names twice on startup.
