@@ -18,6 +18,7 @@ const ENTRIES = {
   'react/compiler-runtime': 'compiler-runtime.js',
   'react-dom': 'index.js',
   'react-dom/client': 'client.js',
+  scheduler: 'index.js',
 };
 
 function isESModuleOfApp(bundle) {
@@ -29,7 +30,9 @@ function isESModuleOfApp(bundle) {
 // `React.createElement` throws in production. In development, and with CommonJS, it's
 // an object that can be changed.
 function exportsItselfAsDefault(entry) {
-  return entry === 'react' || entry === 'react-dom/client';
+  return (
+    entry === 'react' || entry === 'react-dom/client' || entry === 'scheduler'
+  );
 }
 
 // All names that any channel exports, in development or production.
