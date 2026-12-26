@@ -50,6 +50,9 @@ const MAX_MISSING = 0.05;
 // How much longer the joined functions can make the file, before Closure makes them shorter.
 // With 5,000, joining costs half as much again with gzip, and saves only a sixth more.
 const MAX_ADDED_CHARACTERS = 2200;
+// Tiny helpers compile lazily in microseconds and wrapping them as `var fn = (function...)`
+// adds bundle bytes and background-thread startup overhead without helping main-thread time.
+const MIN_START_LENGTH = 260;
 const UPDATES = [
   'attribute',
   'text',
@@ -87,18 +90,21 @@ function readESModule(build, entry) {
   return fs.readFileSync(getFileWithCode(file), 'utf8');
 }
 
-// The names of all functions at the top of the ES modules that the build changes.
-function getFunctionsOfReact(build) {
+// The names (and source lengths) of all functions at the top of the ES modules that the build changes.
+function getFunctionsOfReact(build, minLength = 0) {
   const names = new Set();
   for (const entry of ['react', 'react/jsx-runtime', 'react-dom/client']) {
     const code = readESModule(build, entry);
     const countBefore = names.size;
     for (const node of parse(code, {sourceType: 'module'}).program.body) {
-      if (node.type === 'FunctionDeclaration') {
+      if (
+        node.type === 'FunctionDeclaration' &&
+        node.end - node.start >= minLength
+      ) {
         names.add(node.id.name);
       }
     }
-    if (names.size === countBefore) {
+    if (names.size === countBefore && minLength === 0) {
       throw new Error(`Where are the functions of ${entry}?`);
     }
   }
@@ -145,7 +151,7 @@ async function getCoverage(browser, script, html, steps) {
 // retrying an interrupted render) from delaying every page. The separate
 // UPDATES list still drives function joining.
 async function findStartFunctions(build) {
-  const functionsOfReact = getFunctionsOfReact(build);
+  const functionsOfReact = getFunctionsOfReact(build, MIN_START_LENGTH);
   const {text} = await bundleWithBuild(build, 'src/start-app.js');
   const html = await renderRealisticPage(build);
   const browser = await launchBrowser();
