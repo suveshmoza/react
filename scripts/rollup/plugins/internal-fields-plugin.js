@@ -47,9 +47,15 @@ const OTHER_SOURCES = [
 const NOT_OF_BROWSER = [
   'child',
   'dependencies',
+  'element',
+  'first',
   'flags',
   'index',
+  'instance',
+  'rect',
   'return',
+  'storage',
+  'subscribe',
   'tag',
 ];
 
@@ -131,9 +137,45 @@ function getKey({key, computed}) {
   return computed ? null : (key.name ?? key.value);
 }
 
-// All fields of all types in the reconciler.
+// Strictly private fields of internal objects in react-dom-bindings (events,
+// hoistables, fragment listeners, hydration hooks, view transition state).
+const INTERNAL_DOM_FIELDS = [
+  'EventCtor',
+  'attachOptions',
+  'attachedListener',
+  'blockedOn',
+  'captureName',
+  'clearIfContinuousEvent',
+  'dispatchBlockedEvent',
+  'entered',
+  'eventToReplay',
+  'finishSelectChange',
+  'focusedElem',
+  'fragmentInstance',
+  'getDehydratedInstance',
+  'hasWaitingChange',
+  'hoistableScripts',
+  'hoistableStyles',
+  'imgBytes',
+  'imgCount',
+  'isChangingNow',
+  'isWeak',
+  'observer',
+  'onChangingField',
+  'path',
+  'reactName',
+  'selectionRange',
+  'stylesheets',
+  'suspenseyImages',
+  'targetContainers',
+  'unsuspend',
+  'viewTransitionDocument',
+  'waitingForImages',
+];
+
+// All fields of all types in the reconciler, plus strictly private DOM binding fields.
 function getDeclaredFields() {
-  const names = new Set();
+  const names = new Set(INTERNAL_DOM_FIELDS);
   visitSource('react-reconciler/src', node => {
     if (node.type === 'TypeAlias') {
       visit(node.right, ({type, ...property}) => {
@@ -141,6 +183,11 @@ function getDeclaredFields() {
           names.add(getKey(property));
         }
       });
+    } else if (
+      node.type === 'MethodDefinition' ||
+      node.type === 'PropertyDefinition'
+    ) {
+      names.add(getKey(node));
     }
   });
   return names;
