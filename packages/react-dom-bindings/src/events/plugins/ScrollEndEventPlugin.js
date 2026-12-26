@@ -15,7 +15,6 @@ import type {Fiber} from 'react-reconciler/src/ReactInternalTypes';
 import {allNativeEvents, registerTwoPhaseEvent} from '../EventRegistry';
 import {SyntheticUIEvent} from '../SyntheticEvent';
 
-import {canUseDOM} from 'shared/ExecutionEnvironment';
 import isEventSupported from '../isEventSupported';
 
 import {IS_CAPTURE_PHASE} from '../EventSystemFlags';
@@ -37,7 +36,7 @@ import {
 import {enableScrollEndPolyfill} from 'shared/ReactFeatureFlags';
 
 export const isScrollEndEventSupported: boolean =
-  enableScrollEndPolyfill && canUseDOM && isEventSupported('scrollend');
+  enableScrollEndPolyfill && isEventSupported('scrollend');
 
 let isTouchStarted = false;
 let isMouseDown = false;

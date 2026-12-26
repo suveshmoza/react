@@ -140,12 +140,6 @@ function extractEvents(
     case 'mousedown':
       mouseDown = true;
       break;
-    case 'contextmenu':
-    case 'mouseup':
-    case 'dragend':
-      mouseDown = false;
-      constructSelectEvent(dispatchQueue, nativeEvent, nativeEventTarget);
-      break;
     // Chrome fires a non-standard event when selection is changed (and
     // sometimes when it hasn't).
     //
@@ -153,10 +147,16 @@ function extractEvents(
     // after each key entry. The selection changes after keydown and before
     // keyup, but we check on keydown as well in the case of holding down a
     // key, when multiple keydown events are fired but only one keyup is.
+    case 'contextmenu':
+    case 'mouseup':
+    case 'dragend':
     case 'keydown':
       // If the mouse was released over an iframe, there was no `mouseup` event. Someone
       // can hold a modifier key while they drag, but doesn't type then.
-      if (!modifierKeys.has((nativeEvent as any).key)) {
+      if (
+        domEventName !== 'keydown' ||
+        !modifierKeys.has((nativeEvent as any).key)
+      ) {
         mouseDown = false;
       }
     // Fallthrough

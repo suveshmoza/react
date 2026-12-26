@@ -1828,7 +1828,7 @@ function getComputedTransform(style: CSSStyleDeclaration): string {
 }
 
 const transformStyles = ['translate', 'scale', 'rotate', 'transform'];
-const noTransforms = transformStyles.map(() => 'none');
+const noTransforms = ['none', 'none', 'none', 'none'];
 
 // Returns what they were before.
 function replaceTransforms(
@@ -2463,12 +2463,15 @@ export function startViewTransition(
       }
       spawnedWorkCallback();
     };
-    const handleError = (error: mixed) => {
+    const clearViewTransition = () => {
       // $FlowFixMe[prop-missing]
       if (ownerDocument.__reactViewTransition === transition) {
         // $FlowFixMe[prop-missing]
         ownerDocument.__reactViewTransition = null;
       }
+    };
+    const handleError = (error: mixed) => {
+      clearViewTransition();
       try {
         error = customizeViewTransitionError(error, false);
         if (error !== null) {
@@ -2491,11 +2494,7 @@ export function startViewTransition(
     transition.ready.then(readyCallback, handleError);
     transition.finished.finally(() => {
       // First, because commits would wait forever if the rest throws.
-      // $FlowFixMe[prop-missing]
-      if (ownerDocument.__reactViewTransition === transition) {
-        // $FlowFixMe[prop-missing]
-        ownerDocument.__reactViewTransition = null;
-      }
+      clearViewTransition();
       for (let i = 0; i < viewTransitionAnimations.length; i++) {
         // In Safari, we need to manually cancel all manually started animations
         // or it'll block or interfer with future transitions.
@@ -3200,145 +3199,6 @@ function callEventListener(
   }
 }
 
-const fragmentPrototype: any = (FragmentInstance as any).prototype;
-
-fragmentPrototype.addEventListener = function (
-  this: FragmentInstanceType,
-  type: string,
-  listener: EventListener,
-  optionsOrUseCapture?: EventListenerOptionsOrUseCapture,
-): void {
-  // Options are only read once, like in the DOM. The caller could change them later.
-  const options: any = optionsOrUseCapture || {};
-  const {once, signal, passive} = options;
-  const capture = isCaptureOption(optionsOrUseCapture);
-  if (
-    (signal && signal.aborted) ||
-    // Like an element, this ignores one that it has already.
-    indexOfEventListener(this, type, listener, capture) !== -1
-  ) {
-    return;
-  }
-  const remove = () => this.removeEventListener(type, listener, capture);
-  const attachedListener = once
-    ? // The first time on any child removes it from all of them.
-      function (this: EventTarget, event: Event) {
-        remove();
-        callEventListener(listener, this, event);
-      }
-    : listener;
-  const attachOptions: any = {capture: capture || undefined, passive};
-  if (signal) {
-    signal.addEventListener('abort', remove, {once: true});
-  }
-  this._eventListeners.push({
-    type,
-    listener,
-    capture,
-    attachedListener,
-    attachOptions,
-    signal,
-    remove,
-  });
-  findFragmentChild(this, false, node => {
-    node.addEventListener(type, attachedListener, attachOptions);
-  });
-};
-
-fragmentPrototype.removeEventListener = function (
-  this: FragmentInstanceType,
-  type: string,
-  listener: EventListener,
-  optionsOrUseCapture?: EventListenerOptionsOrUseCapture,
-): void {
-  const index = indexOfEventListener(this, type, listener, optionsOrUseCapture);
-  if (index !== -1) {
-    const [{attachedListener, attachOptions, signal, remove}] =
-      this._eventListeners.splice(index, 1);
-    findFragmentChild(this, false, node => {
-      node.removeEventListener(type, attachedListener, attachOptions);
-    });
-    if (signal) {
-      signal.removeEventListener('abort', remove);
-    }
-  }
-};
-
-fragmentPrototype.dispatchEvent = function (
-  this: FragmentInstanceType,
-  event: Event,
-): boolean {
-  const parent = getFragmentParent(this, false, false);
-  if (parent === null) {
-    return true;
-  }
-  const eventListeners = this._eventListeners;
-  if (eventListeners.length === 0 && event.bubbles) {
-    return parent.dispatchEvent(event);
-  }
-  // The temporary node stands in for the fragment's position so that its own
-  // listeners fire before the event propagates to the parent. A Document can
-  // only hold comments and processing instructions alongside its
-  // documentElement, so a Text node would be an invalid child there.
-  const temp =
-    parent.nodeType === DOCUMENT_NODE
-      ? parent.createComment('')
-      : document.createTextNode('');
-  eventListeners.forEach(item => {
-    temp.addEventListener(
-      item.type,
-      function (this: EventTarget, dispatchedEvent: Event) {
-        // One that ran before could have removed this one.
-        if (eventListeners.includes(item)) {
-          callEventListener(item.attachedListener, this, dispatchedEvent);
-        }
-      },
-      item.attachOptions,
-    );
-  });
-  parent.appendChild(temp);
-  try {
-    return temp.dispatchEvent(event);
-  } finally {
-    temp.remove();
-  }
-};
-
-fragmentPrototype.focus = function (
-  this: FragmentInstanceType,
-  focusOptions?: FocusOptions,
-): void {
-  findFragmentChild(
-    this,
-    true,
-    (node, child) =>
-      child.tag !== HostText && setFocusIfFocusable(node, focusOptions),
-  );
-};
-
-fragmentPrototype.focusLast = function (
-  this: FragmentInstanceType,
-  focusOptions?: FocusOptions,
-): void {
-  const elements: Array<Instance> = [];
-  findFragmentChild(this, true, (node, child) => {
-    if (child.tag !== HostText) {
-      elements.unshift(node);
-    }
-  });
-  elements.some(node => setFocusIfFocusable(node, focusOptions));
-};
-
-fragmentPrototype.blur = function (this: FragmentInstanceType): void {
-  findFragmentChild(this, false, node => {
-    const {activeElement} = node.ownerDocument;
-    if (node.contains(activeElement)) {
-      activeElement.blur();
-      return true;
-    }
-  });
-};
-
 // Observers don't work on text.
 function toggleObserver(
   fragmentInstance: FragmentInstanceType,
@@ -3349,46 +3209,18 @@ function toggleObserver(
   let hasElement = false;
   findFragmentChild(fragmentInstance, false, (node, child) => {
     if (child.tag === HostText) {
-      hasText = true;
+      if (__DEV__) {
+        hasText = true;
+      }
     } else {
-      hasElement = true;
+      if (__DEV__) {
+        hasElement = true;
+      }
       observer[method](node);
     }
   });
-  return hasText && !hasElement;
+  return __DEV__ && hasText && !hasElement;
 }
-
-fragmentPrototype.observeUsing = function (
-  this: FragmentInstanceType,
-  observer: IntersectionObserver | ResizeObserver,
-): void {
-  this._observers.add(observer);
-  const hasOnlyText = toggleObserver(this, observer, 'observe');
-  if (__DEV__) {
-    if (hasOnlyText) {
-      console.error(
-        'observeUsing() was called on a FragmentInstance with only text children. ' +
-          'Observers do not work on text nodes.',
-      );
-    }
-  }
-};
-
-fragmentPrototype.unobserveUsing = function (
-  this: FragmentInstanceType,
-  observer: IntersectionObserver | ResizeObserver,
-): void {
-  if (this._observers.delete(observer)) {
-    toggleObserver(this, observer, 'unobserve');
-    // The children that are gone aren't found anymore.
-    forgetDeletedChildren(this, observer);
-  } else if (__DEV__) {
-    console.error(
-      'You are calling unobserveUsing() with an observer that is not being observed with this fragment ' +
-        'instance. First attach the observer with observeUsing()',
-    );
-  }
-};
 
 // Those are observed until after the next paint.
 let deletedChildren: Array<{
@@ -3425,169 +3257,341 @@ function createTextRange(textNode: any): Range {
   return range;
 }
 
-fragmentPrototype.getClientRects = function (
-  this: FragmentInstanceType,
-): Array<DOMRect> {
-  const rects: Array<DOMRect> = [];
-  findFragmentChild(this, false, (node, child) => {
-    rects.push(
-      ...(child.tag === HostText
-        ? createTextRange(node)
-        : node
-      ).getClientRects(),
-    );
-  });
-  return rects;
-};
-
-fragmentPrototype.getRootNode = function (
-  this: FragmentInstanceType,
-  getRootNodeOptions?: {composed: boolean},
-): Document | ShadowRoot | FragmentInstanceType {
-  const parent = getFragmentParent(this, false, false);
-  return parent === null ? this : parent.getRootNode(getRootNodeOptions);
-};
-
-fragmentPrototype.compareDocumentPosition = function (
-  this: FragmentInstanceType,
-  otherNode: Instance,
-): number {
-  const fragmentFiber = this._fragmentFiber;
-  const hostParent = getFragmentParent(this, false, false);
-  if (hostParent === null) {
-    return DOCUMENT_POSITION_DISCONNECTED;
-  }
-  let parent = getFragmentParent(this, true, false);
-  const children: Array<Fiber> = [];
-  findFragmentChild(this, false, (node, child) => {
-    children.push(child);
-  });
-  if (children.length === 0) {
-    return compareDocumentPositionForEmptyFragment(
-      fragmentFiber,
-      parent,
-      otherNode,
-      child => child.stateNode,
-    );
-  }
-
-  const firstChild = children[0];
-  const lastChild = children[children.length - 1];
-  const firstNode = firstChild.stateNode;
-  const lastNode = lastChild.stateNode;
-  if (parent !== hostParent) {
-    // In a portal, our best guess is the parent in the page.
-    parent = firstNode.parentNode;
-    if (parent === null) {
-      return DOCUMENT_POSITION_DISCONNECTED;
+Object.assign((FragmentInstance as any).prototype, {
+  addEventListener: function (
+    this: FragmentInstanceType,
+    type: string,
+    listener: EventListener,
+    optionsOrUseCapture?: EventListenerOptionsOrUseCapture,
+  ): void {
+    // Options are only read once, like in the DOM. The caller could change them later.
+    const options: any = optionsOrUseCapture || {};
+    const {once, signal, passive} = options;
+    const capture = isCaptureOption(optionsOrUseCapture);
+    if (
+      (signal && signal.aborted) ||
+      // Like an element, this ignores one that it has already.
+      indexOfEventListener(this, type, listener, capture) !== -1
+    ) {
+      return;
     }
-  }
+    const remove = () => this.removeEventListener(type, listener, capture);
+    const attachedListener = once
+      ? // The first time on any child removes it from all of them.
+        function (this: EventTarget, event: Event) {
+          remove();
+          callEventListener(listener, this, event);
+        }
+      : listener;
+    const attachOptions: any = {capture: capture || undefined, passive};
+    if (signal) {
+      signal.addEventListener('abort', remove, {once: true});
+    }
+    this._eventListeners.push({
+      type,
+      listener,
+      capture,
+      attachedListener,
+      attachOptions,
+      signal,
+      remove,
+    });
+    findFragmentChild(this, false, node => {
+      node.addEventListener(type, attachedListener, attachOptions);
+    });
+  },
 
-  // Check if first and last node are actually in the expected document position
-  // before relying on them as source of truth for other contained nodes
-  const isFirstContained =
-    parent.compareDocumentPosition(firstNode) & DOCUMENT_POSITION_CONTAINED_BY;
-  const isLastContained =
-    parent.compareDocumentPosition(lastNode) & DOCUMENT_POSITION_CONTAINED_BY;
-  const firstResult = firstNode.compareDocumentPosition(otherNode);
-  const lastResult = lastNode.compareDocumentPosition(otherNode);
-
-  // Double check that the result matches the state of the React tree. If it doesn't,
-  // we have a case of portaled or otherwise injected elements.
-  const otherFiber = getClosestInstanceFromNode(otherNode);
-  let result = firstResult;
-  let isExpected;
-  if (
-    (isFirstContained && firstNode === otherNode) ||
-    (isLastContained && lastNode === otherNode) ||
-    (firstResult | lastResult) & DOCUMENT_POSITION_CONTAINED_BY ||
-    (isFirstContained &&
-      isLastContained &&
-      // Browsers can say anything about the order of nodes that aren't connected.
-      !(firstResult & DOCUMENT_POSITION_DISCONNECTED) &&
-      firstResult & DOCUMENT_POSITION_FOLLOWING &&
-      lastResult & DOCUMENT_POSITION_PRECEDING)
-  ) {
-    result = DOCUMENT_POSITION_CONTAINED_BY;
-    isExpected = otherFiber && doesFiberContain(fragmentFiber, otherFiber);
-  } else if (firstNode !== otherNode && lastNode !== otherNode) {
-    isExpected =
-      result &
-      (DOCUMENT_POSITION_DISCONNECTED |
-        DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC)
-        ? true
-        : result & DOCUMENT_POSITION_CONTAINS
-          ? // What isn't part of a React tree can only be around all of it.
-            otherFiber ||
-            otherNode.contains(getFragmentParent(this, false, true))
-          : otherFiber &&
-            (result & DOCUMENT_POSITION_PRECEDING
-              ? compareTreePosition(firstChild, otherFiber) <= 0
-              : compareTreePosition(lastChild, otherFiber) >= 0);
-  }
-  return isExpected ? result : DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC;
-};
-
-fragmentPrototype.scrollIntoView = function (
-  this: FragmentInstanceType,
-  alignToTop?: boolean,
-): void {
-  if (typeof alignToTop === 'object') {
-    throw new Error(
-      'FragmentInstance.scrollIntoView() does not support ' +
-        'scrollIntoViewOptions. Use the alignToTop boolean instead.',
+  removeEventListener: function (
+    this: FragmentInstanceType,
+    type: string,
+    listener: EventListener,
+    optionsOrUseCapture?: EventListenerOptionsOrUseCapture,
+  ): void {
+    const index = indexOfEventListener(
+      this,
+      type,
+      listener,
+      optionsOrUseCapture,
     );
-  }
-  const isAlignedToTop = alignToTop !== false;
-  let targets: Array<any> = [];
-  findFragmentChild(this, false, node => {
-    targets.push(node);
-  });
+    if (index !== -1) {
+      const [{attachedListener, attachOptions, signal, remove}] =
+        this._eventListeners.splice(index, 1);
+      findFragmentChild(this, false, node => {
+        node.removeEventListener(type, attachedListener, attachOptions);
+      });
+      if (signal) {
+        signal.removeEventListener('abort', remove);
+      }
+    }
+  },
 
-  if (targets.length === 0) {
-    // Without children, what's around it says where it is.
-    const [previous, next] = getFragmentInstanceOrTextInstanceSiblings(
-      this._fragmentFiber,
-    );
-    const sibling = isAlignedToTop ? next || previous : previous || next;
-    targets = [
-      sibling !== null
-        ? sibling.stateNode
-        : isAlignedToTop
-          ? getFragmentParent(this, false, false)
-          : null,
-    ];
-  } else if (isAlignedToTop) {
-    // The last one decides what's in view.
-    targets.reverse();
-  }
-
-  targets.forEach((target: any) => {
-    const nodeType = target && target.nodeType;
-    if (nodeType === TEXT_NODE) {
-      const rect = createTextRange(target).getBoundingClientRect();
-      window.scrollTo(
-        window.scrollX + rect.left,
-        window.scrollY +
-          (isAlignedToTop ? rect.top : rect.bottom - window.innerHeight),
+  dispatchEvent: function (this: FragmentInstanceType, event: Event): boolean {
+    const parent = getFragmentParent(this, false, false);
+    if (parent === null) {
+      return true;
+    }
+    const eventListeners = this._eventListeners;
+    if (eventListeners.length === 0 && event.bubbles) {
+      return parent.dispatchEvent(event);
+    }
+    // The temporary node stands in for the fragment's position so that its own
+    // listeners fire before the event propagates to the parent. A Document can
+    // only hold comments and processing instructions alongside its
+    // documentElement, so a Text node would be an invalid child there.
+    const temp =
+      parent.nodeType === DOCUMENT_NODE
+        ? parent.createComment('')
+        : document.createTextNode('');
+    eventListeners.forEach(item => {
+      temp.addEventListener(
+        item.type,
+        function (this: EventTarget, dispatchedEvent: Event) {
+          // One that ran before could have removed this one.
+          if (eventListeners.includes(item)) {
+            callEventListener(item.attachedListener, this, dispatchedEvent);
+          }
+        },
+        item.attachOptions,
       );
-    } else if (nodeType === ELEMENT_NODE) {
-      target.scrollIntoView(alignToTop);
-    } else if (nodeType === DOCUMENT_FRAGMENT_NODE) {
-      // The host of a shadow root is where its content appears.
-      if (target.host) {
-        target.host.scrollIntoView(alignToTop);
-      } else if (__DEV__) {
-        console.warn(
-          'You are attempting to scroll a FragmentInstance that is only ' +
-            'mounted inside a detached DocumentFragment. No scroll was ' +
-            'performed.',
+    });
+    parent.appendChild(temp);
+    try {
+      return temp.dispatchEvent(event);
+    } finally {
+      temp.remove();
+    }
+  },
+
+  focus: function (
+    this: FragmentInstanceType,
+    focusOptions?: FocusOptions,
+  ): void {
+    findFragmentChild(
+      this,
+      true,
+      (node, child) =>
+        child.tag !== HostText && setFocusIfFocusable(node, focusOptions),
+    );
+  },
+
+  focusLast: function (
+    this: FragmentInstanceType,
+    focusOptions?: FocusOptions,
+  ): void {
+    const elements: Array<Instance> = [];
+    findFragmentChild(this, true, (node, child) => {
+      if (child.tag !== HostText) {
+        elements.unshift(node);
+      }
+    });
+    elements.some(node => setFocusIfFocusable(node, focusOptions));
+  },
+
+  blur: function (this: FragmentInstanceType): void {
+    findFragmentChild(this, false, node => {
+      const {activeElement} = node.ownerDocument;
+      if (node.contains(activeElement)) {
+        activeElement.blur();
+        return true;
+      }
+    });
+  },
+
+  observeUsing: function (
+    this: FragmentInstanceType,
+    observer: IntersectionObserver | ResizeObserver,
+  ): void {
+    this._observers.add(observer);
+    const hasOnlyText = toggleObserver(this, observer, 'observe');
+    if (__DEV__) {
+      if (hasOnlyText) {
+        console.error(
+          'observeUsing() was called on a FragmentInstance with only text children. ' +
+            'Observers do not work on text nodes.',
         );
       }
     }
-    // A Document is always in view.
-  });
-};
+  },
+
+  unobserveUsing: function (
+    this: FragmentInstanceType,
+    observer: IntersectionObserver | ResizeObserver,
+  ): void {
+    if (this._observers.delete(observer)) {
+      toggleObserver(this, observer, 'unobserve');
+      // The children that are gone aren't found anymore.
+      forgetDeletedChildren(this, observer);
+    } else if (__DEV__) {
+      console.error(
+        'You are calling unobserveUsing() with an observer that is not being observed with this fragment ' +
+          'instance. First attach the observer with observeUsing()',
+      );
+    }
+  },
+
+  getClientRects: function (this: FragmentInstanceType): Array<DOMRect> {
+    const rects: Array<DOMRect> = [];
+    findFragmentChild(this, false, (node, child) => {
+      rects.push(
+        ...(child.tag === HostText
+          ? createTextRange(node)
+          : node
+        ).getClientRects(),
+      );
+    });
+    return rects;
+  },
+
+  getRootNode: function (
+    this: FragmentInstanceType,
+    getRootNodeOptions?: {composed: boolean},
+  ): Document | ShadowRoot | FragmentInstanceType {
+    const parent = getFragmentParent(this, false, false);
+    return parent === null ? this : parent.getRootNode(getRootNodeOptions);
+  },
+
+  compareDocumentPosition: function (
+    this: FragmentInstanceType,
+    otherNode: Instance,
+  ): number {
+    const fragmentFiber = this._fragmentFiber;
+    const hostParent = getFragmentParent(this, false, false);
+    if (hostParent === null) {
+      return DOCUMENT_POSITION_DISCONNECTED;
+    }
+    let parent = getFragmentParent(this, true, false);
+    const children: Array<Fiber> = [];
+    findFragmentChild(this, false, (node, child) => {
+      children.push(child);
+    });
+    if (children.length === 0) {
+      return compareDocumentPositionForEmptyFragment(
+        fragmentFiber,
+        parent,
+        otherNode,
+        child => child.stateNode,
+      );
+    }
+
+    const firstChild = children[0];
+    const lastChild = children[children.length - 1];
+    const firstNode = firstChild.stateNode;
+    const lastNode = lastChild.stateNode;
+    if (parent !== hostParent) {
+      // In a portal, our best guess is the parent in the page.
+      parent = firstNode.parentNode;
+      if (parent === null) {
+        return DOCUMENT_POSITION_DISCONNECTED;
+      }
+    }
+
+    // Check if first and last node are actually in the expected document position
+    // before relying on them as source of truth for other contained nodes
+    const isFirstContained =
+      parent.compareDocumentPosition(firstNode) &
+      DOCUMENT_POSITION_CONTAINED_BY;
+    const isLastContained =
+      parent.compareDocumentPosition(lastNode) & DOCUMENT_POSITION_CONTAINED_BY;
+    const firstResult = firstNode.compareDocumentPosition(otherNode);
+    const lastResult = lastNode.compareDocumentPosition(otherNode);
+
+    // Double check that the result matches the state of the React tree. If it doesn't,
+    // we have a case of portaled or otherwise injected elements.
+    const otherFiber = getClosestInstanceFromNode(otherNode);
+    let result = firstResult;
+    let isExpected;
+    if (
+      (isFirstContained && firstNode === otherNode) ||
+      (isLastContained && lastNode === otherNode) ||
+      (firstResult | lastResult) & DOCUMENT_POSITION_CONTAINED_BY ||
+      (isFirstContained &&
+        isLastContained &&
+        // Browsers can say anything about the order of nodes that aren't connected.
+        !(firstResult & DOCUMENT_POSITION_DISCONNECTED) &&
+        firstResult & DOCUMENT_POSITION_FOLLOWING &&
+        lastResult & DOCUMENT_POSITION_PRECEDING)
+    ) {
+      result = DOCUMENT_POSITION_CONTAINED_BY;
+      isExpected = otherFiber && doesFiberContain(fragmentFiber, otherFiber);
+    } else if (firstNode !== otherNode && lastNode !== otherNode) {
+      isExpected =
+        result &
+        (DOCUMENT_POSITION_DISCONNECTED |
+          DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC)
+          ? true
+          : result & DOCUMENT_POSITION_CONTAINS
+            ? // What isn't part of a React tree can only be around all of it.
+              otherFiber ||
+              otherNode.contains(getFragmentParent(this, false, true))
+            : otherFiber &&
+              (result & DOCUMENT_POSITION_PRECEDING
+                ? compareTreePosition(firstChild, otherFiber) <= 0
+                : compareTreePosition(lastChild, otherFiber) >= 0);
+    }
+    return isExpected ? result : DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC;
+  },
+
+  scrollIntoView: function (
+    this: FragmentInstanceType,
+    alignToTop?: boolean,
+  ): void {
+    if (typeof alignToTop === 'object') {
+      throw new Error(
+        'FragmentInstance.scrollIntoView() does not support ' +
+          'scrollIntoViewOptions. Use the alignToTop boolean instead.',
+      );
+    }
+    const isAlignedToTop = alignToTop !== false;
+    let targets: Array<any> = [];
+    findFragmentChild(this, false, node => {
+      targets.push(node);
+    });
+
+    if (targets.length === 0) {
+      // Without children, what's around it says where it is.
+      const [previous, next] = getFragmentInstanceOrTextInstanceSiblings(
+        this._fragmentFiber,
+      );
+      const sibling = isAlignedToTop ? next || previous : previous || next;
+      targets = [
+        sibling !== null
+          ? sibling.stateNode
+          : isAlignedToTop
+            ? getFragmentParent(this, false, false)
+            : null,
+      ];
+    } else if (isAlignedToTop) {
+      // The last one decides what's in view.
+      targets.reverse();
+    }
+
+    targets.forEach((target: any) => {
+      const nodeType = target && target.nodeType;
+      if (nodeType === TEXT_NODE) {
+        const rect = createTextRange(target).getBoundingClientRect();
+        window.scrollTo(
+          window.scrollX + rect.left,
+          window.scrollY +
+            (isAlignedToTop ? rect.top : rect.bottom - window.innerHeight),
+        );
+      } else if (nodeType === ELEMENT_NODE) {
+        target.scrollIntoView(alignToTop);
+      } else if (nodeType === DOCUMENT_FRAGMENT_NODE) {
+        // The host of a shadow root is where its content appears.
+        if (target.host) {
+          target.host.scrollIntoView(alignToTop);
+        } else if (__DEV__) {
+          console.warn(
+            'You are attempting to scroll a FragmentInstance that is only ' +
+              'mounted inside a detached DocumentFragment. No scroll was ' +
+              'performed.',
+          );
+        }
+      }
+      // A Document is always in view.
+    });
+  },
+});
 
 function addFragmentHandleToInstance(
   instance: HostNodeWithFragmentHandles,

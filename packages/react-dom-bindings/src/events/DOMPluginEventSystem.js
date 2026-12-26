@@ -13,6 +13,7 @@ import type {AnyNativeEvent} from './PluginModuleType';
 import type {ReactSyntheticEvent} from './ReactSyntheticEventType';
 import type {Fiber} from 'react-reconciler/src/ReactInternalTypes';
 import {allNativeEvents, registrationNames} from './EventRegistry';
+import {mediaEventTypes, nonDelegatedEvents} from './DOMEventProperties';
 import {
   SHOULD_NOT_PROCESS_POLYFILL_EVENT_PLUGINS,
   IS_NON_DELEGATED,
@@ -32,7 +33,10 @@ import {
   createWeakNodeList,
   forEachInWeakNodeList,
 } from '../client/WeakNodeList';
-import {getClosestInstanceFromNode} from '../client/ReactDOMComponentTree';
+import {
+  getClosestInstanceFromNode,
+  randomKey,
+} from '../client/ReactDOMComponentTree';
 import {DOCUMENT_NODE} from '../client/HTMLNodeType';
 import {batchedUpdates} from './ReactDOMUpdateBatching';
 import {listenToRestoredFields} from './ReactDOMMissedChanges';
@@ -200,67 +204,27 @@ function extractEvents(
   }
 }
 
-// List of events that need to be individually attached to media elements.
-export const mediaEventTypes: Array<DOMEventName> = [
-  'abort',
-  'canplay',
-  'canplaythrough',
-  'durationchange',
-  'emptied',
-  'encrypted',
-  'ended',
-  'error',
-  'loadeddata',
-  'loadedmetadata',
-  'loadstart',
-  'pause',
-  'play',
-  'playing',
-  'progress',
-  'ratechange',
-  'resize',
-  'seeked',
-  'seeking',
-  'stalled',
-  'suspend',
-  'timeupdate',
-  'volumechange',
-  'waiting',
-];
+export {mediaEventTypes, nonDelegatedEvents};
 
-// We should not delegate these events to the container, but rather
-// set them on the actual target element itself. This is primarily
-// because these events do not consistently bubble in the DOM.
-export const nonDelegatedEvents: Set<DOMEventName> = new Set([
-  'beforetoggle',
-  'close',
-  'invalid',
-  'load',
-  'scroll',
-  'scrollend',
-  'toggle',
-  // In order to reduce bytes, we insert the above array of media events
-  // into this Set. Note: the "error" event isn't an exclusive media event,
-  // and can occur on other elements too. Rather than duplicate that event,
-  // we just take it from the media events array.
-  ...mediaEventTypes,
-]);
+const errorAndLoad: Array<DOMEventName> = ['error', 'load'];
+const invalidEvent: Array<DOMEventName> = ['invalid'];
+const loadEvent: Array<DOMEventName> = ['load'];
 
 const nonDelegatedEventsByTag: {[tag: string]: Array<DOMEventName>} = {
   __proto__: null as any,
   audio: mediaEventTypes,
   details: ['toggle'],
   dialog: ['beforetoggle', 'toggle', 'cancel', 'close'],
-  embed: ['error', 'load'],
-  iframe: ['load'],
-  image: ['error', 'load'],
-  img: ['error', 'load'],
-  input: ['invalid'],
-  link: ['error', 'load'],
-  object: ['load'],
-  select: ['invalid'],
-  source: ['error', 'load'],
-  textarea: ['invalid'],
+  embed: errorAndLoad,
+  iframe: loadEvent,
+  image: errorAndLoad,
+  img: errorAndLoad,
+  input: invalidEvent,
+  link: errorAndLoad,
+  object: loadEvent,
+  select: invalidEvent,
+  source: errorAndLoad,
+  textarea: invalidEvent,
   video: mediaEventTypes,
 };
 
@@ -404,7 +368,6 @@ export function listenToNativeEvent(
   );
 }
 
-const randomKey = Math.random().toString(36).slice(2);
 const listeningMarker = '_reactListening' + randomKey;
 // A document can also be a root, and then it needs both kinds of listeners.
 const documentListeningMarker = '_reactListeningToDocument' + randomKey;

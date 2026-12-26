@@ -58,11 +58,25 @@ export const eventPriorities: Map<string, EventPriority> = new Map();
 // Discrete events that wait until their target is hydrated.
 const discreteReplayableEvents: Set<string> = new Set();
 
+// Events that need to be individually attached to media elements.
+export const mediaEventTypes: Array<DOMEventName> = [];
+
+// We should not delegate these events to the container, but rather
+// set them on the actual target element itself. This is primarily
+// because these events do not consistently bubble in the DOM.
+export const nonDelegatedEvents: Set<DOMEventName> = new Set(
+  enableScrollEndPolyfill ? (['scrollend'] as Array<DOMEventName>) : [],
+);
+
 export function isDiscreteEventThatRequiresHydration(
   eventType: DOMEventName,
 ): boolean {
   return discreteReplayableEvents.has(eventType);
 }
+
+const Replayable = 1;
+const NonDelegated = 2;
+const MediaEvent = 4 | NonDelegated;
 
 // Each group shares a constructor, priority and replay policy. Simple events
 // use the React prop suffix (PointerDown yields onPointerDown and pointerdown).
@@ -70,7 +84,7 @@ export function isDiscreteEventThatRequiresHydration(
 function registerEventGroup(
   EventCtor: $FlowFixMe,
   priority: EventPriority,
-  isReplayable: boolean,
+  flags: number,
   names: string,
 ): void {
   const eventNames = names.split(' ');
@@ -84,8 +98,14 @@ function registerEventGroup(
       registerSimpleEvent(EventCtor, domEventName, 'on' + name, domEventName);
     }
     eventPriorities.set(domEventName, priority);
-    if (isReplayable) {
+    if (flags & Replayable) {
       discreteReplayableEvents.add(domEventName);
+    }
+    if (flags & NonDelegated) {
+      nonDelegatedEvents.add(domEventName);
+    }
+    if (flags & 4) {
+      mediaEventTypes.push(domEventName);
     }
   }
 }
@@ -145,122 +165,139 @@ export function registerSimpleEvents(): void {
   registerEventGroup(
     SyntheticEvent,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'Input Reset',
   );
   registerEventGroup(
     SyntheticEvent,
     DiscreteEventPriority,
-    false,
-    'Cancel Close FullscreenChange FullscreenError Invalid Pause Play ' +
-      'RateChange Seeked VolumeChange',
+    0,
+    'Cancel FullscreenChange FullscreenError',
   );
-  registerEventGroup(SyntheticEvent, ContinuousEventPriority, false, 'Resize');
+  registerEventGroup(
+    SyntheticEvent,
+    DiscreteEventPriority,
+    NonDelegated,
+    'Close Invalid',
+  );
+  registerEventGroup(
+    SyntheticEvent,
+    DiscreteEventPriority,
+    MediaEvent,
+    'Pause Play RateChange Seeked VolumeChange',
+  );
+  registerEventGroup(
+    SyntheticEvent,
+    ContinuousEventPriority,
+    MediaEvent,
+    'Resize',
+  );
   registerEventGroup(
     SyntheticEvent,
     DefaultEventPriority,
-    false,
+    NonDelegated,
+    'Load',
+  );
+  registerEventGroup(
+    SyntheticEvent,
+    DefaultEventPriority,
+    MediaEvent,
     'Abort CanPlay CanPlayThrough DurationChange Emptied Encrypted Ended ' +
-      'Error Load LoadedData LoadedMetadata LoadStart Playing Progress ' +
+      'Error LoadedData LoadedMetadata LoadStart Playing Progress ' +
       'Seeking Stalled Suspend TimeUpdate Waiting',
   );
   registerEventGroup(
     SyntheticMouseEvent,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'AuxClick Click ContextMenu MouseDown MouseUp',
   );
   registerEventGroup(
     SyntheticMouseEvent,
     ContinuousEventPriority,
-    false,
+    0,
     'MouseMove MouseOut MouseOver',
   );
   registerEventGroup(
     SyntheticPointerEvent,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'PointerCancel PointerDown PointerUp',
   );
   registerEventGroup(
     SyntheticPointerEvent,
     ContinuousEventPriority,
-    false,
+    0,
     'PointerMove PointerOut PointerOver',
   );
   registerEventGroup(
     SyntheticPointerEvent,
     DefaultEventPriority,
-    false,
+    0,
     'GotPointerCapture LostPointerCapture',
   );
   registerEventGroup(
     SyntheticTouchEvent,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'TouchCancel TouchEnd TouchStart',
   );
   registerEventGroup(
     SyntheticTouchEvent,
     ContinuousEventPriority,
-    false,
+    0,
     'TouchMove',
   );
   registerEventGroup(
     SyntheticDragEvent,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'DragEnd DragStart Drop',
   );
   registerEventGroup(
     SyntheticDragEvent,
     ContinuousEventPriority,
-    false,
+    0,
     'Drag DragEnter DragExit DragLeave DragOver',
   );
   registerEventGroup(
     SyntheticKeyboardEvent,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'KeyDown KeyPress KeyUp',
   );
   registerEventGroup(
     SyntheticClipboardEvent,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'Copy Cut Paste',
   );
   registerEventGroup(
     SyntheticSubmitEvent,
     DiscreteEventPriority,
     // stopPropagation blocks the replay mechanism
-    false,
+    0,
     'Submit',
   );
   registerEventGroup(
     SyntheticToggleEvent,
     // MDN claims <details> should not receive ToggleEvent contradicting the spec: https://html.spec.whatwg.org/multipage/indices.html#event-toggle
     DiscreteEventPriority,
-    false,
+    NonDelegated,
     'BeforeToggle Toggle',
   );
   registerEventGroup(
     SyntheticUIEvent,
     ContinuousEventPriority,
-    false,
+    NonDelegated,
     'Scroll',
   );
-  registerEventGroup(
-    SyntheticWheelEvent,
-    ContinuousEventPriority,
-    false,
-    'Wheel',
-  );
+  registerEventGroup(SyntheticWheelEvent, ContinuousEventPriority, 0, 'Wheel');
   if (!enableScrollEndPolyfill) {
     registerEventGroup(
       SyntheticUIEvent,
       DefaultEventPriority,
-      false,
+      NonDelegated,
       'ScrollEnd',
     );
   }
@@ -291,7 +328,7 @@ export function registerSimpleEvents(): void {
   registerEventGroup(
     null,
     DiscreteEventPriority,
-    true,
+    Replayable,
     'dblclick change textInput compositionstart compositionend',
   );
   // The first line has `onFocus`, `onBlur` and events for polyfills. React doesn't use the
@@ -299,7 +336,7 @@ export function registerSimpleEvents(): void {
   registerEventGroup(
     null,
     DiscreteEventPriority,
-    false,
+    0,
     'focusin focusout selectionchange compositionupdate ' +
       'afterblur beforeblur beforeinput blur focus hashchange popstate select selectstart',
   );
@@ -307,7 +344,7 @@ export function registerSimpleEvents(): void {
   registerEventGroup(
     null,
     ContinuousEventPriority,
-    false,
+    0,
     'mouseenter mouseleave pointerenter pointerleave',
   );
 }

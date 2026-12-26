@@ -21,7 +21,7 @@ export function createPortal(
   containerInfo: any,
   // TODO: figure out the API for cross-renderer implementation.
   implementation: any,
-  key: ?string | ReactOptimisticKey = null,
+  key?: ?string | ReactOptimisticKey,
 ): ReactPortal {
   let resolvedKey;
   if (key == null) {

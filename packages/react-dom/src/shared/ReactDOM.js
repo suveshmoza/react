@@ -38,7 +38,7 @@ function batchedUpdates<A, R>(fn: (a: A) => R, a: A): R {
 function createPortal(
   children: ReactNodeList,
   container: Element | DocumentFragment,
-  key: ?string = null,
+  key?: ?string,
 ): React$Portal {
   if (!isValidContainer(container)) {
     throw new Error('Target container is not a DOM element.');
