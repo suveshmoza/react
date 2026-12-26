@@ -169,23 +169,24 @@ export function describeNativeComponentFrame(
         return [null, null];
       },
     };
+    const rootFrameName = 'DetermineComponentFrameRoot';
+    const rootFrame = RunInRootFrame.DetermineComponentFrameRoot;
     // $FlowFixMe[prop-missing]
-    RunInRootFrame.DetermineComponentFrameRoot.displayName =
-      'DetermineComponentFrameRoot';
+    rootFrame.displayName = rootFrameName;
     const namePropDescriptor = Object.getOwnPropertyDescriptor(
-      RunInRootFrame.DetermineComponentFrameRoot,
+      rootFrame,
       'name',
     );
     // Before ES6, the `name` property was not configurable.
     if (namePropDescriptor && namePropDescriptor.configurable) {
       // V8 utilizes a function's `name` property when generating a stack trace.
       Object.defineProperty(
-        RunInRootFrame.DetermineComponentFrameRoot,
+        rootFrame,
         // Configurable properties can be updated even if its writable descriptor
         // is set to `false`.
         // $FlowFixMe[cannot-write]
         'name',
-        {value: 'DetermineComponentFrameRoot'},
+        {value: rootFrameName},
       );
     }
 
@@ -200,13 +201,13 @@ export function describeNativeComponentFrame(
       let c = 0;
       while (
         s < sampleLines.length &&
-        !sampleLines[s].includes('DetermineComponentFrameRoot')
+        !sampleLines[s].includes(rootFrameName)
       ) {
         s++;
       }
       while (
         c < controlLines.length &&
-        !controlLines[c].includes('DetermineComponentFrameRoot')
+        !controlLines[c].includes(rootFrameName)
       ) {
         c++;
       }

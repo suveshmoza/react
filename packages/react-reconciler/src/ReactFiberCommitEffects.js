@@ -408,20 +408,7 @@ export function commitClassLayoutLifecycles(
       }
     }
     startTimer(finishedWork);
-    if (__DEV__) {
-      runWithFiberInDEV(
-        finishedWork,
-        callComponentDidMountInDEV,
-        finishedWork,
-        instance,
-      );
-    } else {
-      try {
-        instance.componentDidMount();
-      } catch (error) {
-        captureCommitPhaseError(finishedWork, finishedWork.return, error);
-      }
-    }
+    commitClassDidMount(finishedWork);
     recordDuration(finishedWork);
   } else {
     const prevProps = resolveClassComponentProps(
@@ -507,6 +494,23 @@ export function commitClassDidMount(finishedWork: Fiber) {
   }
 }
 
+function commitUpdateQueueCallbacks(
+  finishedWork: Fiber,
+  updateQueue: ClassUpdateQueue<mixed>,
+  instance: any,
+  commitFn: typeof commitCallbacks,
+) {
+  try {
+    if (__DEV__) {
+      runWithFiberInDEV(finishedWork, commitFn, updateQueue, instance);
+    } else {
+      commitFn(updateQueue, instance);
+    }
+  } catch (error) {
+    captureCommitPhaseError(finishedWork, finishedWork.return, error);
+  }
+}
+
 export function commitClassCallbacks(finishedWork: Fiber) {
   // TODO: I think this is now always non-null by the time it reaches the
   // commit phase. Consider removing the type check.
@@ -546,15 +550,12 @@ export function commitClassCallbacks(finishedWork: Fiber) {
     // We could update instance props and state here,
     // but instead we rely on them being set during last render.
     // TODO: revisit this when we implement resuming.
-    try {
-      if (__DEV__) {
-        runWithFiberInDEV(finishedWork, commitCallbacks, updateQueue, instance);
-      } else {
-        commitCallbacks(updateQueue, instance);
-      }
-    } catch (error) {
-      captureCommitPhaseError(finishedWork, finishedWork.return, error);
-    }
+    commitUpdateQueueCallbacks(
+      finishedWork,
+      updateQueue,
+      instance,
+      commitCallbacks,
+    );
   }
 }
 
@@ -565,21 +566,12 @@ export function commitClassHiddenCallbacks(finishedWork: Fiber) {
     finishedWork,
   ) as any;
   if (updateQueue !== null) {
-    const instance = finishedWork.stateNode;
-    try {
-      if (__DEV__) {
-        runWithFiberInDEV(
-          finishedWork,
-          commitHiddenCallbacks,
-          updateQueue,
-          instance,
-        );
-      } else {
-        commitHiddenCallbacks(updateQueue, instance);
-      }
-    } catch (error) {
-      captureCommitPhaseError(finishedWork, finishedWork.return, error);
-    }
+    commitUpdateQueueCallbacks(
+      finishedWork,
+      updateQueue,
+      finishedWork.stateNode,
+      commitHiddenCallbacks,
+    );
   }
 }
 
@@ -604,15 +596,12 @@ export function commitRootCallbacks(finishedWork: Fiber) {
           break;
       }
     }
-    try {
-      if (__DEV__) {
-        runWithFiberInDEV(finishedWork, commitCallbacks, updateQueue, instance);
-      } else {
-        commitCallbacks(updateQueue, instance);
-      }
-    } catch (error) {
-      captureCommitPhaseError(finishedWork, finishedWork.return, error);
-    }
+    commitUpdateQueueCallbacks(
+      finishedWork,
+      updateQueue,
+      instance,
+      commitCallbacks,
+    );
   }
 }
 

@@ -265,21 +265,24 @@ export function commitHostResetTextContent(finishedWork: Fiber) {
   }
 }
 
-export function commitShowHideSuspenseBoundary(node: Fiber, isHidden: boolean) {
+function commitShowHide(
+  node: Fiber,
+  isHidden: boolean,
+  hideFn: (instance: any) => void,
+  unhideFn: (instance: any, props: any) => void,
+) {
   try {
     const instance = node.stateNode;
     if (isHidden) {
       if (__DEV__) {
-        runWithFiberInDEV(node, hideDehydratedBoundary, instance);
+        runWithFiberInDEV(node, hideFn, instance);
       } else {
-        hideDehydratedBoundary(instance);
+        hideFn(instance);
       }
+    } else if (__DEV__) {
+      runWithFiberInDEV(node, unhideFn, instance, node.memoizedProps);
     } else {
-      if (__DEV__) {
-        runWithFiberInDEV(node, unhideDehydratedBoundary, node.stateNode);
-      } else {
-        unhideDehydratedBoundary(node.stateNode);
-      }
+      unhideFn(instance, node.memoizedProps);
     }
     trackHostMutation();
   } catch (error) {
@@ -287,59 +290,22 @@ export function commitShowHideSuspenseBoundary(node: Fiber, isHidden: boolean) {
   }
 }
 
+export function commitShowHideSuspenseBoundary(node: Fiber, isHidden: boolean) {
+  commitShowHide(
+    node,
+    isHidden,
+    hideDehydratedBoundary,
+    unhideDehydratedBoundary as any,
+  );
+}
+
 export function commitShowHideHostInstance(node: Fiber, isHidden: boolean) {
-  try {
-    const instance = node.stateNode;
-    if (isHidden) {
-      if (__DEV__) {
-        runWithFiberInDEV(node, hideInstance, instance);
-      } else {
-        hideInstance(instance);
-      }
-    } else {
-      if (__DEV__) {
-        runWithFiberInDEV(
-          node,
-          unhideInstance,
-          node.stateNode,
-          node.memoizedProps,
-        );
-      } else {
-        unhideInstance(node.stateNode, node.memoizedProps);
-      }
-    }
-    trackHostMutation();
-  } catch (error) {
-    captureCommitPhaseError(node, node.return, error);
-  }
+  commitShowHide(node, isHidden, hideInstance, unhideInstance);
 }
 
 /** @noinline */
 export function commitShowHideHostTextInstance(node: Fiber, isHidden: boolean) {
-  try {
-    const instance = node.stateNode;
-    if (isHidden) {
-      if (__DEV__) {
-        runWithFiberInDEV(node, hideTextInstance, instance);
-      } else {
-        hideTextInstance(instance);
-      }
-    } else {
-      if (__DEV__) {
-        runWithFiberInDEV(
-          node,
-          unhideTextInstance,
-          instance,
-          node.memoizedProps,
-        );
-      } else {
-        unhideTextInstance(instance, node.memoizedProps);
-      }
-    }
-    trackHostMutation();
-  } catch (error) {
-    captureCommitPhaseError(node, node.return, error);
-  }
+  commitShowHide(node, isHidden, hideTextInstance, unhideTextInstance);
 }
 
 export function isHostParent(fiber: Fiber): boolean {

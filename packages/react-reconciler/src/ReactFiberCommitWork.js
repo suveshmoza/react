@@ -401,46 +401,41 @@ function commitBeforeMutationEffects_begin(isViewTransitionEligible: boolean) {
       }
     }
 
-    if (fiber.alternate === null && (fiber.flags & Placement) !== NoFlags) {
-      // Skip before mutation effects of the children because we don't want
-      // to trigger updates of any nested view transitions and we shouldn't
-      // have any other before mutation effects since snapshot effects are
-      // only applied to updates. TODO: Model this using only flags.
+    const isEnteringPlacement =
+      fiber.alternate === null && (fiber.flags & Placement) !== NoFlags;
+    // TODO: This should really unify with the switch in commitBeforeMutationEffectsOnFiber recursively.
+    const isOffscreen =
+      !isEnteringPlacement && fiber.tag === OffscreenComponent;
+    const isHiddenOffscreen = isOffscreen && fiber.memoizedState !== null;
+    const currentOffscreen = isOffscreen ? fiber.alternate : null;
+    if (
+      isEnteringPlacement ||
+      (isOffscreen &&
+        !isHiddenOffscreen &&
+        currentOffscreen !== null &&
+        currentOffscreen.memoizedState !== null)
+    ) {
+      // Newly mounted or revealed: skip before mutation effects of the children
+      // since snapshot effects only apply to updates and enter animations only
+      // apply to the boundary itself.
       if (isViewTransitionEligible) {
         trackEnterViewTransitions(fiber);
       }
       commitBeforeMutationEffects_complete(isViewTransitionEligible);
       continue;
     }
-
-    // TODO: This should really unify with the switch in commitBeforeMutationEffectsOnFiber recursively.
-    if (fiber.tag === OffscreenComponent) {
-      const current = fiber.alternate;
-      const isHidden = fiber.memoizedState !== null;
-      if (isHidden) {
-        if (
-          current !== null &&
-          current.memoizedState === null &&
-          isViewTransitionEligible
-        ) {
-          // Was previously mounted as visible but is now hidden.
-          commitExitViewTransitions(current);
-        }
-        // Skip before mutation effects of the children because they're hidden.
-        commitBeforeMutationEffects_complete(isViewTransitionEligible);
-        continue;
-      } else if (current !== null && current.memoizedState !== null) {
-        // Was previously mounted as hidden but is now visible.
-        // Skip before mutation effects of the children because we don't want
-        // to trigger updates of any nested view transitions and we shouldn't
-        // have any other before mutation effects since snapshot effects are
-        // only applied to updates. TODO: Model this using only flags.
-        if (isViewTransitionEligible) {
-          trackEnterViewTransitions(fiber);
-        }
-        commitBeforeMutationEffects_complete(isViewTransitionEligible);
-        continue;
+    if (isHiddenOffscreen) {
+      if (
+        currentOffscreen !== null &&
+        currentOffscreen.memoizedState === null &&
+        isViewTransitionEligible
+      ) {
+        // Was previously mounted as visible but is now hidden.
+        commitExitViewTransitions(currentOffscreen);
       }
+      // Skip before mutation effects of the children because they're hidden.
+      commitBeforeMutationEffects_complete(isViewTransitionEligible);
+      continue;
     }
 
     const child = fiber.child;
@@ -761,7 +756,6 @@ function commitLayoutEffectOnFiber(
       }
       break;
     }
-    case Profiler:
     case ActivityComponent:
     case SuspenseComponent:
     case OffscreenComponent:
@@ -771,6 +765,13 @@ function commitLayoutEffectOnFiber(
     case Fragment:
       if (flags & Ref) {
         safelyAttachRef(finishedWork, finishedWork.return);
+      }
+      recursivelyTraverseLayoutEffects(finishedWork);
+      break;
+    case Profiler:
+      if (enableProfilerTimer) {
+        commitLayoutEffectOnRareFiber(current, finishedWork);
+        break;
       }
     // Fallthrough
     default: {
@@ -1137,6 +1138,7 @@ function commitDeletionEffectsOnFiber(
   const prevEffectErrors = pushComponentEffectErrors();
   const prevEffectDidSpawnUpdate = pushComponentEffectDidSpawnUpdate();
 
+  let visitChildren = false;
   // The cases in this outer switch modify the stack before they traverse
   // into their subtree. There are simpler cases in the inner switch
   // that don't modify the stack.
@@ -1295,7 +1297,7 @@ function commitDeletionEffectsOnFiber(
           HookLayout,
         );
       }
-      recursivelyTraverseDeletionEffects(nearestMountedAncestor, deletedFiber);
+      visitChildren = true;
       break;
     }
     case ClassComponent: {
@@ -1310,7 +1312,7 @@ function commitDeletionEffectsOnFiber(
           );
         }
       }
-      recursivelyTraverseDeletionEffects(nearestMountedAncestor, deletedFiber);
+      visitChildren = true;
       break;
     }
     case OffscreenComponent: {
@@ -1338,21 +1340,23 @@ function commitDeletionEffectsOnFiber(
         }
       }
       safelyDetachRef(deletedFiber, nearestMountedAncestor);
-      recursivelyTraverseDeletionEffects(nearestMountedAncestor, deletedFiber);
+      visitChildren = true;
       break;
-      // Fallthrough
     }
     case Fragment: {
       if (!offscreenSubtreeWasHidden) {
         safelyDetachRef(deletedFiber, nearestMountedAncestor);
       }
-      recursivelyTraverseDeletionEffects(nearestMountedAncestor, deletedFiber);
-      break;
+      // Fallthrough
     }
     default: {
-      recursivelyTraverseDeletionEffects(nearestMountedAncestor, deletedFiber);
+      visitChildren = true;
       break;
     }
+  }
+
+  if (visitChildren) {
+    recursivelyTraverseDeletionEffects(nearestMountedAncestor, deletedFiber);
   }
 
   if (
@@ -1710,12 +1714,12 @@ function commitMutationEffectsOnRareFiber(
       break;
     }
     case Profiler: {
-      const prevProfilerEffectDuration = pushNestedEffectDurations();
-
-      recursivelyTraverseMutationEffects(root, finishedWork, lanes);
-      commitReconciliationEffects(finishedWork);
-
       if (enableProfilerTimer && enableProfilerCommitHooks) {
+        const prevProfilerEffectDuration = pushNestedEffectDurations();
+
+        recursivelyTraverseMutationEffects(root, finishedWork, lanes);
+        commitReconciliationEffects(finishedWork);
+
         const profilerInstance = finishedWork.stateNode;
         // Propagate layout effect durations to the next nearest Profiler ancestor.
         // Do not reset these values until the next render so DevTools has a chance to read them first.
@@ -1725,14 +1729,7 @@ function commitMutationEffectsOnRareFiber(
       }
       break;
     }
-    case ActivityComponent: {
-      recursivelyTraverseMutationEffects(root, finishedWork, lanes);
-      commitReconciliationEffects(finishedWork);
-      if (flags & Update) {
-        listenForRetries(finishedWork);
-      }
-      break;
-    }
+    case ActivityComponent:
     case SuspenseListComponent: {
       recursivelyTraverseMutationEffects(root, finishedWork, lanes);
       commitReconciliationEffects(finishedWork);
@@ -2199,7 +2196,6 @@ function commitMutationEffectsOnFiber(
     case HostHoistable:
     case HostSingleton:
     case HostPortal:
-    case Profiler:
     case ActivityComponent:
     case SuspenseListComponent:
     case ViewTransitionComponent:
@@ -2217,6 +2213,14 @@ function commitMutationEffectsOnFiber(
       }
       if (current && current.stateNode !== null) {
         updateFragmentInstanceFiber(finishedWork, current.stateNode);
+      }
+      recursivelyTraverseMutationEffects(root, finishedWork, lanes);
+      commitReconciliationEffects(finishedWork);
+      break;
+    case Profiler:
+      if (enableProfilerTimer && enableProfilerCommitHooks) {
+        commitMutationEffectsOnRareFiber(finishedWork, root, lanes);
+        break;
       }
     // Fallthrough
     default: {
@@ -2703,240 +2707,198 @@ function reappearLayoutEffects(
   const prevEffectDidSpawnUpdate = pushComponentEffectDidSpawnUpdate();
   // Turn on layout effects in a tree that previously disappeared.
   const flags = finishedWork.flags;
+  const tag = finishedWork.tag;
   const includeWorkInProgressEffects =
     (layoutEffectTraversalFlags & IncludeWorkInProgressEffects) !==
     NoLayoutEffectTraversalFlags;
-  switch (finishedWork.tag) {
-    case FunctionComponent:
-    case ForwardRef:
-    case SimpleMemoComponent: {
-      recursivelyTraverseReappearLayoutEffects(
-        finishedWork,
-        layoutEffectTraversalFlags,
-        fragmentParents,
+  if (
+    tag === FunctionComponent ||
+    tag === ForwardRef ||
+    tag === SimpleMemoComponent
+  ) {
+    recursivelyTraverseReappearLayoutEffects(
+      finishedWork,
+      layoutEffectTraversalFlags,
+      fragmentParents,
+    );
+    // TODO: Check flags & LayoutStatic
+    commitHookLayoutEffects(finishedWork, HookLayout);
+  } else if (
+    enableProfilerTimer &&
+    tag === Profiler &&
+    includeWorkInProgressEffects &&
+    flags & Update
+  ) {
+    // TODO: Figure out how Profiler updates should work with Offscreen
+    const prevProfilerEffectDuration = pushNestedEffectDurations();
+
+    recursivelyTraverseReappearLayoutEffects(
+      finishedWork,
+      layoutEffectTraversalFlags,
+      fragmentParents,
+    );
+
+    const profilerInstance = finishedWork.stateNode;
+
+    if (enableProfilerCommitHooks) {
+      // Propagate layout effect durations to the next nearest Profiler ancestor.
+      // Do not reset these values until the next render so DevTools has a chance to read them first.
+      profilerInstance.effectDuration += bubbleNestedEffectDurations(
+        prevProfilerEffectDuration,
       );
-      // TODO: Check flags & LayoutStatic
-      commitHookLayoutEffects(finishedWork, HookLayout);
-      break;
     }
-    case ClassComponent: {
-      recursivelyTraverseReappearLayoutEffects(
-        finishedWork,
-        layoutEffectTraversalFlags,
-        fragmentParents,
-      );
 
-      commitClassDidMount(finishedWork);
-
-      commitClassHiddenCallbacks(finishedWork);
-
-      // If this is newly finished work, check for setState callbacks
-      if (includeWorkInProgressEffects && flags & Callback) {
-        commitClassCallbacks(finishedWork);
-      }
-
-      // TODO: Check flags & RefStatic
-      safelyAttachRef(finishedWork, finishedWork.return);
-      break;
-    }
-    // Unlike commitLayoutEffectsOnFiber, we don't need to handle HostRoot
-    // because this function only visits nodes that are inside an
-    // Offscreen fiber.
-    // case HostRoot: {
-    //  ...
-    // }
-    case HostSingleton: {
-      if (supportsSingletons) {
-        const includeHostSingletons =
-          (layoutEffectTraversalFlags & IncludeHostSingletons) !==
-          NoLayoutEffectTraversalFlags;
-        if (includeHostSingletons) {
-          // We acquire the singleton instance first so it has appropriate
-          // styles before other layout effects run. This isn't perfect because
-          // an early sibling of the singleton may have an effect that can
-          // observe the singleton before it is acquired.
-          // @TODO move this to the mutation phase. The reason it isn't there yet
-          // is it seemingly requires an extra traversal because we need to move the
-          // disappear effect into a phase before the appear phase
-          commitHostSingletonAcquisition(finishedWork);
-          // We fall through to the HostComponent case below.
+    commitProfilerUpdate(
+      finishedWork,
+      current,
+      commitStartTime,
+      profilerInstance.effectDuration,
+    );
+  } else {
+    let visitChildren = true;
+    switch (tag) {
+      case HostSingleton: {
+        if (supportsSingletons) {
+          const includeHostSingletons =
+            (layoutEffectTraversalFlags & IncludeHostSingletons) !==
+            NoLayoutEffectTraversalFlags;
+          if (includeHostSingletons) {
+            // We acquire the singleton instance first so it has appropriate
+            // styles before other layout effects run. This isn't perfect because
+            // an early sibling of the singleton may have an effect that can
+            // observe the singleton before it is acquired.
+            // @TODO move this to the mutation phase. The reason it isn't there yet
+            // is it seemingly requires an extra traversal because we need to move the
+            // disappear effect into a phase before the appear phase
+            commitHostSingletonAcquisition(finishedWork);
+            // We fall through to the HostComponent case below.
+          }
         }
+        // Fallthrough
       }
-      // Fallthrough
+      case HostComponent: {
+        commitFragmentInstanceInsertionEffects(finishedWork, fragmentParents);
+        break;
+      }
+      case HostText: {
+        commitFragmentInstanceInsertionEffects(finishedWork, fragmentParents);
+        visitChildren = false;
+        break;
+      }
+      case HostHoistable: {
+        if (supportsResources) {
+          // The reappear traversal runs whenever an Activity transitions from
+          // hidden to visible. We piggy-back on it (rather than adding a
+          // separate recursive traversal) to insert hoistable metadata such as
+          // <title> and <meta> into the document.
+          //
+          // We only act on Hoistable Instances (memoizedState === null).
+          // Resources stay mounted across Activity visibility transitions.
+          //
+          // The parentNode guard makes this idempotent and safe under StrictMode
+          // dev double-invoke: if the instance is already attached we skip.
+          //
+          // Note: this runs in the layout phase. A useLayoutEffect on an earlier
+          // sibling can therefore observe document.title before the hoistable
+          // is re-attached. Moving this to the mutation phase would require an
+          // additional unconditional traversal of the Activity subtree (the
+          // mutation traversal is gated by subtreeFlags and would skip an
+          // unchanged hoistable). This is the same tradeoff as for HostSingleton.
+          const instance = finishedWork.stateNode;
+          if (
+            finishedWork.memoizedState === null &&
+            instance !== null &&
+            !offscreenSubtreeIsHidden
+          ) {
+            // currentHoistableContainer is only maintained during the mutation phase.
+            // Derive the hoistable root from the instance's owner document so
+            // this works in the layout phase too. Hoistable Instances are
+            // hoisted to document.head, which always lives in ownerDocument.
+            mountHoistable(
+              getHoistableRoot(instance.ownerDocument),
+              finishedWork.elementType,
+              instance,
+            );
+          }
+        }
+        break;
+      }
+      case OffscreenComponent: {
+        const offscreenState: OffscreenState = finishedWork.memoizedState;
+        // $FlowFixMe[invalid-compare]
+        if (offscreenState !== null) {
+          // Nested Offscreen tree is still hidden. Don't re-appear its effects.
+          visitChildren = false;
+        }
+        break;
+      }
+      case Fragment: {
+        safelyAttachRef(finishedWork, finishedWork.return);
+        break;
+      }
     }
-    case HostComponent: {
-      commitFragmentInstanceInsertionEffects(finishedWork, fragmentParents);
+
+    if (visitChildren) {
       recursivelyTraverseReappearLayoutEffects(
         finishedWork,
         layoutEffectTraversalFlags,
         fragmentParents,
       );
+    }
 
-      // Renderers may schedule work to be done after host components are mounted
-      // (eg DOM renderer may schedule auto-focus for inputs and form controls).
-      // These effects should only be committed when components are first mounted,
-      // aka when there is no current/alternate.
-      if (includeWorkInProgressEffects && current === null && flags & Update) {
-        commitHostMount(finishedWork);
+    switch (tag) {
+      case ClassComponent: {
+        commitClassDidMount(finishedWork);
+        commitClassHiddenCallbacks(finishedWork);
+        // If this is newly finished work, check for setState callbacks
+        if (includeWorkInProgressEffects && flags & Callback) {
+          commitClassCallbacks(finishedWork);
+        }
+        // TODO: Check flags & RefStatic
+        safelyAttachRef(finishedWork, finishedWork.return);
+        break;
       }
-
-      // TODO: Check flags & Ref
-      safelyAttachRef(finishedWork, finishedWork.return);
-      break;
-    }
-    case HostText: {
-      commitFragmentInstanceInsertionEffects(finishedWork, fragmentParents);
-      break;
-    }
-    case HostHoistable: {
-      if (supportsResources) {
-        // The reappear traversal runs whenever an Activity transitions from
-        // hidden to visible. We piggy-back on it (rather than adding a
-        // separate recursive traversal) to insert hoistable metadata such as
-        // <title> and <meta> into the document.
-        //
-        // We only act on Hoistable Instances (memoizedState === null).
-        // Resources stay mounted across Activity visibility transitions.
-        //
-        // The parentNode guard makes this idempotent and safe under StrictMode
-        // dev double-invoke: if the instance is already attached we skip.
-        //
-        // Note: this runs in the layout phase. A useLayoutEffect on an earlier
-        // sibling can therefore observe document.title before the hoistable
-        // is re-attached. Moving this to the mutation phase would require an
-        // additional unconditional traversal of the Activity subtree (the
-        // mutation traversal is gated by subtreeFlags and would skip an
-        // unchanged hoistable). This is the same tradeoff as for HostSingleton.
-        const instance = finishedWork.stateNode;
+      case HostSingleton:
+      case HostComponent:
+      case HostHoistable: {
+        // Renderers may schedule work to be done after host components are mounted
+        // (eg DOM renderer may schedule auto-focus for inputs and form controls).
+        // These effects should only be committed when components are first mounted,
+        // aka when there is no current/alternate.
         if (
-          finishedWork.memoizedState === null &&
-          instance !== null &&
-          !offscreenSubtreeIsHidden
+          includeWorkInProgressEffects &&
+          current === null &&
+          flags & Update
         ) {
-          // currentHoistableContainer is only maintained during the mutation phase.
-          // Derive the hoistable root from the instance's owner document so
-          // this works in the layout phase too. Hoistable Instances are
-          // hoisted to document.head, which always lives in ownerDocument.
-          mountHoistable(
-            getHoistableRoot(instance.ownerDocument),
-            finishedWork.elementType,
-            instance,
-          );
+          commitHostMount(finishedWork);
         }
+        // Fallthrough
       }
-      recursivelyTraverseReappearLayoutEffects(
-        finishedWork,
-        layoutEffectTraversalFlags,
-        fragmentParents,
-      );
-
-      if (includeWorkInProgressEffects && current === null && flags & Update) {
-        commitHostMount(finishedWork);
-      }
-
-      // TODO: Check flags & Ref
-      safelyAttachRef(finishedWork, finishedWork.return);
-      break;
-    }
-    case Profiler: {
-      // TODO: Figure out how Profiler updates should work with Offscreen
-      if (
-        enableProfilerTimer &&
-        includeWorkInProgressEffects &&
-        flags & Update
-      ) {
-        const prevProfilerEffectDuration = pushNestedEffectDurations();
-
-        recursivelyTraverseReappearLayoutEffects(
-          finishedWork,
-          layoutEffectTraversalFlags,
-          fragmentParents,
-        );
-
-        const profilerInstance = finishedWork.stateNode;
-
-        if (enableProfilerCommitHooks) {
-          // Propagate layout effect durations to the next nearest Profiler ancestor.
-          // Do not reset these values until the next render so DevTools has a chance to read them first.
-          profilerInstance.effectDuration += bubbleNestedEffectDurations(
-            prevProfilerEffectDuration,
-          );
+      case ViewTransitionComponent: {
+        if (__DEV__ && tag === ViewTransitionComponent) {
+          if (flags & ViewTransitionNamedStatic) {
+            trackNamedViewTransition(finishedWork);
+          }
         }
-
-        commitProfilerUpdate(
-          finishedWork,
-          current,
-          commitStartTime,
-          profilerInstance.effectDuration,
-        );
-      } else {
-        recursivelyTraverseReappearLayoutEffects(
-          finishedWork,
-          layoutEffectTraversalFlags,
-          fragmentParents,
-        );
+        // Fallthrough
       }
-      break;
-    }
-    case ActivityComponent:
-    case SuspenseComponent: {
-      recursivelyTraverseReappearLayoutEffects(
-        finishedWork,
-        layoutEffectTraversalFlags,
-        fragmentParents,
-      );
-      if (
-        includeWorkInProgressEffects &&
-        flags & Update &&
-        (hydration as any) !== null
-      ) {
-        // TODO: Delete this feature.
-        hydration.commitHydrationCallbacks(finishedWork);
+      case OffscreenComponent: {
+        // TODO: Check flags & Ref
+        safelyAttachRef(finishedWork, finishedWork.return);
+        break;
       }
-      break;
-    }
-    case OffscreenComponent: {
-      const offscreenState: OffscreenState = finishedWork.memoizedState;
-      // $FlowFixMe[invalid-compare]
-      const isHidden = offscreenState !== null;
-      if (isHidden) {
-        // Nested Offscreen tree is still hidden. Don't re-appear its effects.
-      } else {
-        recursivelyTraverseReappearLayoutEffects(
-          finishedWork,
-          layoutEffectTraversalFlags,
-          fragmentParents,
-        );
-      }
-      // TODO: Check flags & Ref
-      safelyAttachRef(finishedWork, finishedWork.return);
-      break;
-    }
-    case ViewTransitionComponent: {
-      recursivelyTraverseReappearLayoutEffects(
-        finishedWork,
-        layoutEffectTraversalFlags,
-        fragmentParents,
-      );
-      if (__DEV__) {
-        if (flags & ViewTransitionNamedStatic) {
-          trackNamedViewTransition(finishedWork);
+      case ActivityComponent:
+      case SuspenseComponent: {
+        if (
+          includeWorkInProgressEffects &&
+          flags & Update &&
+          (hydration as any) !== null
+        ) {
+          // TODO: Delete this feature.
+          hydration.commitHydrationCallbacks(finishedWork);
         }
+        break;
       }
-      safelyAttachRef(finishedWork, finishedWork.return);
-      break;
-    }
-    case Fragment: {
-      safelyAttachRef(finishedWork, finishedWork.return);
-      // Fallthrough
-    }
-    default: {
-      recursivelyTraverseReappearLayoutEffects(
-        finishedWork,
-        layoutEffectTraversalFlags,
-        fragmentParents,
-      );
-      break;
     }
   }
 
@@ -3104,7 +3066,7 @@ function commitPassiveMountOnRareFiber(
   switch (finishedWork.tag) {
     case Profiler: {
       // Only Profilers with work in their subtree will have a Passive effect scheduled.
-      if (flags & Passive) {
+      if (enableProfilerTimer && enableProfilerCommitHooks && flags & Passive) {
         const prevProfilerEffectDuration = pushNestedEffectDurations();
 
         recursivelyTraversePassiveMountEffects(
@@ -3115,22 +3077,20 @@ function commitPassiveMountOnRareFiber(
 
         const profilerInstance = finishedWork.stateNode;
 
-        if (enableProfilerTimer && enableProfilerCommitHooks) {
-          // Bubble times to the next nearest ancestor Profiler.
-          // After we process that Profiler, we'll bubble further up.
-          profilerInstance.passiveEffectDuration += bubbleNestedEffectDurations(
-            prevProfilerEffectDuration,
-          );
+        // Bubble times to the next nearest ancestor Profiler.
+        // After we process that Profiler, we'll bubble further up.
+        profilerInstance.passiveEffectDuration += bubbleNestedEffectDurations(
+          prevProfilerEffectDuration,
+        );
 
-          commitProfilerPostCommit(
-            finishedWork,
-            finishedWork.alternate,
-            // This value will still reflect the previous commit phase.
-            // It does not get reset until the start of the next commit phase.
-            commitStartTime,
-            profilerInstance.passiveEffectDuration,
-          );
-        }
+        commitProfilerPostCommit(
+          finishedWork,
+          finishedWork.alternate,
+          // This value will still reflect the previous commit phase.
+          // It does not get reset until the start of the next commit phase.
+          commitStartTime,
+          profilerInstance.passiveEffectDuration,
+        );
       } else {
         recursivelyTraversePassiveMountEffects(
           finishedWork,
@@ -3462,13 +3422,18 @@ function commitPassiveMountOnFiber(
       }
       break;
     }
-    case Profiler:
-    case ActivityComponent:
-    case SuspenseComponent:
     case OffscreenComponent:
     case ViewTransitionComponent:
       commitPassiveMountOnRareFiber(finishedWork, committedLanes, endTime);
       break;
+    case Profiler:
+    case ActivityComponent:
+    case SuspenseComponent:
+      if (enableProfilerTimer) {
+        commitPassiveMountOnRareFiber(finishedWork, committedLanes, endTime);
+        break;
+      }
+    // Fallthrough
     default: {
       recursivelyTraversePassiveMountEffects(
         finishedWork,
@@ -3626,74 +3591,49 @@ export function reconnectPassiveEffects(
     );
   }
 
-  switch (finishedWork.tag) {
-    case FunctionComponent:
-    case ForwardRef:
-    case SimpleMemoComponent: {
-      recursivelyTraverseReconnectPassiveEffects(
-        finishedWork,
-        committedLanes,
-        includeWorkInProgressEffects,
-        endTime,
-      );
-      // TODO: Check for PassiveStatic flag
-      commitHookPassiveMountEffects(finishedWork, HookPassive);
-      break;
-    }
-    // Unlike commitPassiveMountOnFiber, we don't need to handle HostRoot
-    // because this function only visits nodes that are inside an
-    // Offscreen fiber.
-    // case HostRoot: {
-    //  ...
-    // }
-    case OffscreenComponent: {
+  const tag = finishedWork.tag;
+  if (
+    tag === FunctionComponent ||
+    tag === ForwardRef ||
+    tag === SimpleMemoComponent
+  ) {
+    recursivelyTraverseReconnectPassiveEffects(
+      finishedWork,
+      committedLanes,
+      includeWorkInProgressEffects,
+      endTime,
+    );
+    // TODO: Check for PassiveStatic flag
+    commitHookPassiveMountEffects(finishedWork, HookPassive);
+  } else {
+    let visitChildren = true;
+    if (tag === OffscreenComponent) {
       const instance: OffscreenInstance = finishedWork.stateNode;
-      const nextState: OffscreenState | null = finishedWork.memoizedState;
-
-      const isHidden = nextState !== null;
-
-      if (isHidden) {
-        if (instance._visibility & OffscreenPassiveEffectsConnected) {
-          // The effects are currently connected. Update them.
-          recursivelyTraverseReconnectPassiveEffects(
-            finishedWork,
-            committedLanes,
-            includeWorkInProgressEffects,
-            endTime,
-          );
-        } else if (enableProfilerTimer && enableComponentPerformanceTrack) {
-          // The tree is hidden and its effects are disconnected. Only the
-          // performance track needs to visit the prerendered children.
-          logHiddenTree(finishedWork, committedLanes, endTime);
+      if (finishedWork.memoizedState !== null) {
+        if ((instance._visibility & OffscreenPassiveEffectsConnected) === 0) {
+          visitChildren = false;
+          if (enableProfilerTimer && enableComponentPerformanceTrack) {
+            // The tree is hidden and its effects are disconnected. Only the
+            // performance track needs to visit the prerendered children.
+            logHiddenTree(finishedWork, committedLanes, endTime);
+          }
         }
       } else {
-        // Tree is visible
-
         // Since we're already inside a reconnecting tree, it doesn't matter
         // whether the effects are currently connected. In either case, we'll
         // continue traversing the tree and firing all the effects.
         //
         // We do need to set the "connected" flag on the instance, though.
         instance._visibility |= OffscreenPassiveEffectsConnected;
-
-        recursivelyTraverseReconnectPassiveEffects(
-          finishedWork,
-          committedLanes,
-          includeWorkInProgressEffects,
-          endTime,
-        );
       }
-
-      break;
     }
-    default: {
+    if (visitChildren) {
       recursivelyTraverseReconnectPassiveEffects(
         finishedWork,
         committedLanes,
         includeWorkInProgressEffects,
         endTime,
       );
-      break;
     }
   }
 
@@ -4004,21 +3944,6 @@ function commitPassiveUnmountOnFiber(finishedWork: Fiber): void {
       }
       break;
     }
-    case Profiler: {
-      const prevProfilerEffectDuration = pushNestedEffectDurations();
-
-      recursivelyTraversePassiveUnmountEffects(finishedWork);
-
-      if (enableProfilerTimer && enableProfilerCommitHooks) {
-        const profilerInstance = finishedWork.stateNode;
-        // Propagate layout effect durations to the next nearest Profiler ancestor.
-        // Do not reset these values until the next render so DevTools has a chance to read them first.
-        profilerInstance.passiveEffectDuration += bubbleNestedEffectDurations(
-          prevProfilerEffectDuration,
-        );
-      }
-      break;
-    }
     case OffscreenComponent: {
       const instance: OffscreenInstance = finishedWork.stateNode;
       const nextState: OffscreenState | null = finishedWork.memoizedState;
@@ -4061,6 +3986,22 @@ function commitPassiveUnmountOnFiber(finishedWork: Fiber): void {
       }
 
       break;
+    }
+    case Profiler: {
+      if (enableProfilerTimer && enableProfilerCommitHooks) {
+        const prevProfilerEffectDuration = pushNestedEffectDurations();
+
+        recursivelyTraversePassiveUnmountEffects(finishedWork);
+
+        const profilerInstance = finishedWork.stateNode;
+        // Propagate layout effect durations to the next nearest Profiler ancestor.
+        // Do not reset these values until the next render so DevTools has a chance to read them first.
+        profilerInstance.passiveEffectDuration += bubbleNestedEffectDurations(
+          prevProfilerEffectDuration,
+        );
+        break;
+      }
+      // Fallthrough
     }
     default: {
       recursivelyTraversePassiveUnmountEffects(finishedWork);
@@ -4145,44 +4086,38 @@ export function disconnectPassiveEffect(
   const prevEffectErrors = pushComponentEffectErrors();
   const prevEffectDidSpawnUpdate = pushComponentEffectDidSpawnUpdate();
 
-  switch (finishedWork.tag) {
-    case FunctionComponent:
-    case ForwardRef:
-    case SimpleMemoComponent: {
-      // TODO: Check PassiveStatic flag
-      commitHookPassiveUnmountEffects(
-        finishedWork,
-        finishedWork.return,
-        HookPassive,
-      );
-      // When disconnecting passive effects, we fire the effects in the same
-      // order as during a deletiong: parent before child
+  const tag = finishedWork.tag;
+  if (
+    tag === FunctionComponent ||
+    tag === ForwardRef ||
+    tag === SimpleMemoComponent
+  ) {
+    // TODO: Check PassiveStatic flag
+    commitHookPassiveUnmountEffects(
+      finishedWork,
+      finishedWork.return,
+      HookPassive,
+    );
+    // When disconnecting passive effects, we fire the effects in the same
+    // order as during a deletion: parent before child
+    recursivelyTraverseDisconnectPassiveEffects(
+      finishedWork,
+      includeWorkInProgressEffects,
+    );
+  } else if (tag === OffscreenComponent) {
+    const instance: OffscreenInstance = finishedWork.stateNode;
+    if (instance._visibility & OffscreenPassiveEffectsConnected) {
+      instance._visibility &= ~OffscreenPassiveEffectsConnected;
       recursivelyTraverseDisconnectPassiveEffects(
         finishedWork,
         includeWorkInProgressEffects,
       );
-      break;
     }
-    case OffscreenComponent: {
-      const instance: OffscreenInstance = finishedWork.stateNode;
-      if (instance._visibility & OffscreenPassiveEffectsConnected) {
-        instance._visibility &= ~OffscreenPassiveEffectsConnected;
-        recursivelyTraverseDisconnectPassiveEffects(
-          finishedWork,
-          includeWorkInProgressEffects,
-        );
-      } else {
-        // The effects are already disconnected.
-      }
-      break;
-    }
-    default: {
-      recursivelyTraverseDisconnectPassiveEffects(
-        finishedWork,
-        includeWorkInProgressEffects,
-      );
-      break;
-    }
+  } else {
+    recursivelyTraverseDisconnectPassiveEffects(
+      finishedWork,
+      includeWorkInProgressEffects,
+    );
   }
 
   if (

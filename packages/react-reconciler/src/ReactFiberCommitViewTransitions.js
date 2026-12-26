@@ -135,101 +135,23 @@ export function popViewTransitionCancelableScope(
 
 let viewTransitionHostInstanceIdx = 0;
 
-function applyViewTransitionToHostInstances(
-  fiber: Fiber,
-  name: string,
-  className: ?string,
-  collectMeasurements: null | Array<InstanceMeasurement>,
-  stopAtNestedViewTransitions: boolean,
-): boolean {
-  viewTransitionHostInstanceIdx = 0;
-  const inViewport = applyViewTransitionToHostInstancesRecursive(
-    fiber.child,
-    name,
-    className,
-    collectMeasurements,
-    stopAtNestedViewTransitions,
-  );
-  if (enableProfilerTimer && enableComponentPerformanceTrack && inViewport) {
-    if (fiber._debugTask != null) {
-      trackAnimatingTask(fiber._debugTask);
-    }
-  }
-  return inViewport;
+function getIndexedViewTransitionName(name: string): string {
+  return viewTransitionHostInstanceIdx === 0
+    ? name
+    : // If we have multiple Host Instances below, we add a suffix to the name to give
+      // each one a unique name.
+      name + '_' + viewTransitionHostInstanceIdx;
 }
 
-function applyViewTransitionToHostInstancesRecursive(
+function visitHostInstancesOfViewTransition(
   child: null | Fiber,
-  name: string,
-  className: ?string,
-  collectMeasurements: null | Array<InstanceMeasurement>,
   stopAtNestedViewTransitions: boolean,
-): boolean {
-  if (!supportsMutation) {
-    if (isViewTransitionEnabledInPersistenceMode()) {
-      while (child !== null) {
-        if (child.tag === HostComponent) {
-          const instance: Instance = child.stateNode;
-          // TODO: calculate whether component is in viewport
-          shouldStartViewTransition = true;
-          applyViewTransitionName(
-            instance,
-            viewTransitionHostInstanceIdx === 0
-              ? name
-              : name + '_' + viewTransitionHostInstanceIdx,
-            className,
-          );
-          viewTransitionHostInstanceIdx++;
-        } else if (isHiddenOffscreen(child)) {
-          // Skip any hidden subtrees. They were or are effectively not there.
-        } else if (
-          child.tag === ViewTransitionComponent &&
-          stopAtNestedViewTransitions
-        ) {
-          // Skip any nested view transitions for updates since in that case the
-          // inner most one is the one that handles the update.
-        } else {
-          applyViewTransitionToHostInstancesRecursive(
-            child.child,
-            name,
-            className,
-            collectMeasurements,
-            stopAtNestedViewTransitions,
-          );
-        }
-        child = child.sibling;
-      }
-      return true;
-    } else {
-      return false;
-    }
-  }
-  let inViewport = false;
+  onHost: (child: Fiber) => void,
+  onNested?: (child: Fiber) => void,
+): void {
   while (child !== null) {
     if (child.tag === HostComponent) {
-      const instance: Instance = child.stateNode;
-      if (collectMeasurements !== null) {
-        const measurement = measureInstance(instance);
-        collectMeasurements.push(measurement);
-        if (wasInstanceInViewport(measurement)) {
-          inViewport = true;
-        }
-      } else if (!inViewport) {
-        if (wasInstanceInViewport(measureInstance(instance))) {
-          inViewport = true;
-        }
-      }
-      shouldStartViewTransition = true;
-      applyViewTransitionName(
-        instance,
-        viewTransitionHostInstanceIdx === 0
-          ? name
-          : // If we have multiple Host Instances below, we add a suffix to the name to give
-            // each one a unique name.
-            name + '_' + viewTransitionHostInstanceIdx,
-        className,
-      );
-      viewTransitionHostInstanceIdx++;
+      onHost(child);
     } else if (isHiddenOffscreen(child)) {
       // Skip any hidden subtrees. They were or are effectively not there.
     } else if (
@@ -238,20 +160,80 @@ function applyViewTransitionToHostInstancesRecursive(
     ) {
       // Skip any nested view transitions for updates since in that case the
       // inner most one is the one that handles the update.
-    } else {
-      if (
-        applyViewTransitionToHostInstancesRecursive(
-          child.child,
-          name,
-          className,
-          collectMeasurements,
-          stopAtNestedViewTransitions,
-        )
-      ) {
-        inViewport = true;
+      if (onNested !== undefined) {
+        onNested(child);
       }
+    } else {
+      visitHostInstancesOfViewTransition(
+        child.child,
+        stopAtNestedViewTransitions,
+        onHost,
+        onNested,
+      );
     }
     child = child.sibling;
+  }
+}
+
+function visitNestedViewTransitions(
+  parent: Fiber,
+  visit: (fiber: Fiber) => void,
+): void {
+  let child = parent.child;
+  while (child !== null) {
+    if (child.tag === ViewTransitionComponent) {
+      visit(child);
+    } else if ((child.subtreeFlags & ViewTransitionStatic) !== NoFlags) {
+      visitNestedViewTransitions(child, visit);
+    }
+    child = child.sibling;
+  }
+}
+
+function applyViewTransitionToHostInstances(
+  fiber: Fiber,
+  name: string,
+  className: ?string,
+  collectMeasurements: null | Array<InstanceMeasurement>,
+  stopAtNestedViewTransitions: boolean,
+): boolean {
+  if (!supportsMutation && !isViewTransitionEnabledInPersistenceMode()) {
+    return false;
+  }
+  viewTransitionHostInstanceIdx = 0;
+  let inViewport = !supportsMutation;
+  visitHostInstancesOfViewTransition(
+    fiber.child,
+    stopAtNestedViewTransitions,
+    child => {
+      const instance: Instance = child.stateNode;
+      if (supportsMutation) {
+        if (collectMeasurements !== null) {
+          const measurement = measureInstance(instance);
+          collectMeasurements.push(measurement);
+          if (wasInstanceInViewport(measurement)) {
+            inViewport = true;
+          }
+        } else if (
+          !inViewport &&
+          wasInstanceInViewport(measureInstance(instance))
+        ) {
+          inViewport = true;
+        }
+      }
+      shouldStartViewTransition = true;
+      applyViewTransitionName(
+        instance,
+        getIndexedViewTransitionName(name),
+        className,
+      );
+      viewTransitionHostInstanceIdx++;
+    },
+  );
+  if (enableProfilerTimer && enableComponentPerformanceTrack && inViewport) {
+    if (fiber._debugTask != null) {
+      trackAnimatingTask(fiber._debugTask);
+    }
   }
   return inViewport;
 }
@@ -263,30 +245,18 @@ function restoreViewTransitionOnHostInstances(
   if (!supportsMutation) {
     return;
   }
-  while (child !== null) {
-    if (child.tag === HostComponent) {
-      const instance: Instance | null = child.stateNode;
+  visitHostInstancesOfViewTransition(
+    child,
+    stopAtNestedViewTransitions,
+    hostChild => {
+      const instance: Instance | null = hostChild.stateNode;
       // If it was removed in this commit, it's still in the previous list of children,
       // but there's nothing left to restore.
       if (instance !== null) {
-        restoreViewTransitionName(instance, child.memoizedProps);
+        restoreViewTransitionName(instance, hostChild.memoizedProps);
       }
-    } else if (isHiddenOffscreen(child)) {
-      // Skip any hidden subtrees. They were or are effectively not there.
-    } else if (
-      child.tag === ViewTransitionComponent &&
-      stopAtNestedViewTransitions
-    ) {
-      // Skip any nested view transitions for updates since in that case the
-      // inner most one is the one that handles the update.
-    } else {
-      restoreViewTransitionOnHostInstances(
-        child.child,
-        stopAtNestedViewTransitions,
-      );
-    }
-    child = child.sibling;
-  }
+    },
+  );
 }
 
 // Gives a boundary its name for the animation. If it's not in the viewport, we don't
@@ -648,37 +618,31 @@ export function commitBeforeUpdateViewTransition(
 }
 
 export function commitNestedViewTransitions(changedParent: Fiber): void {
-  let child = changedParent.child;
-  while (child !== null) {
-    if (child.tag === ViewTransitionComponent) {
-      // In this case the outer ViewTransition component wins but if there
-      // was an update through this component then the inner one wins.
-      const props: ViewTransitionProps = child.memoizedProps;
-      const name = getViewTransitionName(props, child.stateNode);
-      const className: ?string = getViewTransitionClassName(
-        props.default,
-        props.update,
+  visitNestedViewTransitions(changedParent, child => {
+    // In this case the outer ViewTransition component wins but if there
+    // was an update through this component then the inner one wins.
+    const props: ViewTransitionProps = child.memoizedProps;
+    const name = getViewTransitionName(props, child.stateNode);
+    const className: ?string = getViewTransitionClassName(
+      props.default,
+      props.update,
+    );
+    // "Nested" view transitions are in subtrees that didn't update so
+    // this is a "current". We normally clear this upon rerendering
+    // but we use this flag to track changes from layout in the commit.
+    // So we need it to be cleared before we do that.
+    // TODO: Use some other temporary state to track this.
+    child.flags &= ~Update;
+    if (className !== 'none') {
+      applyViewTransitionToHostInstances(
+        child,
+        name,
+        className,
+        (child.memoizedState = []),
+        false,
       );
-      // "Nested" view transitions are in subtrees that didn't update so
-      // this is a "current". We normally clear this upon rerendering
-      // but we use this flag to track changes from layout in the commit.
-      // So we need it to be cleared before we do that.
-      // TODO: Use some other temporary state to track this.
-      child.flags &= ~Update;
-      if (className !== 'none') {
-        applyViewTransitionToHostInstances(
-          child,
-          name,
-          className,
-          (child.memoizedState = []),
-          false,
-        );
-      }
-    } else if ((child.subtreeFlags & ViewTransitionStatic) !== NoFlags) {
-      commitNestedViewTransitions(child);
     }
-    child = child.sibling;
-  }
+  });
 }
 
 function restorePairedViewTransition(fiber: Fiber): void {
@@ -730,15 +694,9 @@ export function restoreUpdateViewTransitionForGesture(
 }
 
 export function restoreNestedViewTransitions(changedParent: Fiber): void {
-  let child = changedParent.child;
-  while (child !== null) {
-    if (child.tag === ViewTransitionComponent) {
-      restoreViewTransitionOnHostInstances(child.child, false);
-    } else if ((child.subtreeFlags & ViewTransitionStatic) !== NoFlags) {
-      restoreNestedViewTransitions(child);
-    }
-    child = child.sibling;
-  }
+  visitNestedViewTransitions(changedParent, child => {
+    restoreViewTransitionOnHostInstances(child.child, false);
+  });
 }
 
 /** @noinline */
@@ -751,112 +709,39 @@ export function measureViewTransitionHostInstances(
   previousMeasurements: null | Array<InstanceMeasurement>,
   stopAtNestedViewTransitions: boolean,
 ): boolean {
-  viewTransitionHostInstanceIdx = 0;
-  return measureViewTransitionHostInstancesRecursive(
-    parentViewTransition,
-    child,
-    newName,
-    oldName,
-    className,
-    previousMeasurements,
-    stopAtNestedViewTransitions,
-  );
-}
-
-function measureViewTransitionHostInstancesRecursive(
-  parentViewTransition: Fiber,
-  child: null | Fiber,
-  newName: string,
-  oldName: string,
-  className: ?string,
-  previousMeasurements: null | Array<InstanceMeasurement>,
-  stopAtNestedViewTransitions: boolean,
-): boolean {
-  if (!supportsMutation) {
-    if (isViewTransitionEnabledInPersistenceMode()) {
-      while (child !== null) {
-        if (child.tag === HostComponent) {
-          const instance: Instance = child.stateNode;
-          if (
-            previousMeasurements == null ||
-            viewTransitionHostInstanceIdx >= previousMeasurements.length
-          ) {
-            // If there was an insertion of extra nodes, we have to assume they affected the parent.
-            // It should have already been marked as an Update due to the mutation.
-            parentViewTransition.flags |= AffectedParentLayout;
-          }
-          // TODO: check if instance is out of viewport
-          if ((parentViewTransition.flags & Update) !== NoFlags) {
-            applyViewTransitionName(
-              instance,
-              viewTransitionHostInstanceIdx === 0
-                ? newName
-                : newName + '_' + viewTransitionHostInstanceIdx,
-              className,
-            );
-          }
-          // TODO: cancel transition by pushing into viewTransitionCancelableChildren
-          viewTransitionHostInstanceIdx++;
-        } else if (isHiddenOffscreen(child)) {
-          // Skip any hidden subtrees. They were or are effectively not there.
-        } else if (
-          child.tag === ViewTransitionComponent &&
-          stopAtNestedViewTransitions
-        ) {
-          // Skip any nested view transitions for updates since in that case the
-          // inner most one is the one that handles the update.
-          // If this inner boundary resized we need to bubble that information up.
-          parentViewTransition.flags |= child.flags & AffectedParentLayout;
-        } else {
-          measureViewTransitionHostInstancesRecursive(
-            parentViewTransition,
-            child.child,
-            newName,
-            oldName,
-            className,
-            previousMeasurements,
-            stopAtNestedViewTransitions,
-          );
-        }
-        child = child.sibling;
-      }
-      return true;
-    } else {
-      return false;
-    }
+  if (!supportsMutation && !isViewTransitionEnabledInPersistenceMode()) {
+    return false;
   }
-  let inViewport = false;
-  while (child !== null) {
-    if (child.tag === HostComponent) {
-      const instance: Instance = child.stateNode;
+  viewTransitionHostInstanceIdx = 0;
+  let inViewport = !supportsMutation;
+  visitHostInstancesOfViewTransition(
+    child,
+    stopAtNestedViewTransitions,
+    hostChild => {
+      const instance: Instance = hostChild.stateNode;
       if (
         previousMeasurements !== null &&
         viewTransitionHostInstanceIdx < previousMeasurements.length
       ) {
-        // The previous measurement of the Instance in this location within the ViewTransition.
-        // Note that this might not be the same exact Instance if the Instances within the
-        // ViewTransition changed.
-        const previousMeasurement =
-          previousMeasurements[viewTransitionHostInstanceIdx];
-        const nextMeasurement = measureInstance(instance);
-        if (
-          wasInstanceInViewport(previousMeasurement) ||
-          wasInstanceInViewport(nextMeasurement)
-        ) {
-          // If either the old or new state was within the viewport we have to animate this.
-          // But if it turns out that none of them were we'll be able to skip it.
-          inViewport = true;
-        }
-        if (
-          (parentViewTransition.flags & Update) === NoFlags &&
-          hasInstanceChanged(previousMeasurement, nextMeasurement)
-        ) {
-          parentViewTransition.flags |= Update;
-        }
-        if (hasInstanceAffectedParent(previousMeasurement, nextMeasurement)) {
-          // If this instance size within its parent has changed it might have caused the
-          // parent to relayout which needs a cross fade.
-          parentViewTransition.flags |= AffectedParentLayout;
+        if (supportsMutation) {
+          const previousMeasurement =
+            previousMeasurements[viewTransitionHostInstanceIdx];
+          const nextMeasurement = measureInstance(instance);
+          if (
+            wasInstanceInViewport(previousMeasurement) ||
+            wasInstanceInViewport(nextMeasurement)
+          ) {
+            inViewport = true;
+          }
+          if (
+            (parentViewTransition.flags & Update) === NoFlags &&
+            hasInstanceChanged(previousMeasurement, nextMeasurement)
+          ) {
+            parentViewTransition.flags |= Update;
+          }
+          if (hasInstanceAffectedParent(previousMeasurement, nextMeasurement)) {
+            parentViewTransition.flags |= AffectedParentLayout;
+          }
         }
       } else {
         // If there was an insertion of extra nodes, we have to assume they affected the parent.
@@ -864,66 +749,32 @@ function measureViewTransitionHostInstancesRecursive(
         parentViewTransition.flags |= AffectedParentLayout;
       }
       if ((parentViewTransition.flags & Update) !== NoFlags) {
-        // We might update this node so we need to apply its new name for the new state.
-        // Additionally in the ApplyGesture case we also need to do this because the clone
-        // will have the name but this one won't.
         applyViewTransitionName(
           instance,
-          viewTransitionHostInstanceIdx === 0
-            ? newName
-            : // If we have multiple Host Instances below, we add a suffix to the name to give
-              // each one a unique name.
-              newName + '_' + viewTransitionHostInstanceIdx,
+          getIndexedViewTransitionName(newName),
           className,
         );
       }
-      if (!inViewport || (parentViewTransition.flags & Update) === NoFlags) {
-        // It turns out that we had no other deeper mutations, the child transitions didn't
-        // affect the parent layout and this instance hasn't changed size. So we can skip
-        // animating it. However, in the current model this only works if the parent also
-        // doesn't animate. So we have to queue these and wait until we complete the parent
-        // to cancel them.
+      if (
+        supportsMutation &&
+        (!inViewport || (parentViewTransition.flags & Update) === NoFlags)
+      ) {
         if (viewTransitionCancelableChildren === null) {
           viewTransitionCancelableChildren = [];
         }
         viewTransitionCancelableChildren.push(
           instance,
-          viewTransitionHostInstanceIdx === 0
-            ? oldName
-            : // If we have multiple Host Instances below, we add a suffix to the name to give
-              // each one a unique name.
-              oldName + '_' + viewTransitionHostInstanceIdx,
-          child.memoizedProps,
+          getIndexedViewTransitionName(oldName),
+          hostChild.memoizedProps,
         );
       }
       viewTransitionHostInstanceIdx++;
-    } else if (isHiddenOffscreen(child)) {
-      // Skip any hidden subtrees. They were or are effectively not there.
-    } else if (
-      child.tag === ViewTransitionComponent &&
-      stopAtNestedViewTransitions
-    ) {
-      // Skip any nested view transitions for updates since in that case the
-      // inner most one is the one that handles the update.
+    },
+    nestedChild => {
       // If this inner boundary resized we need to bubble that information up.
-      parentViewTransition.flags |= child.flags & AffectedParentLayout;
-    } else {
-      if (
-        measureViewTransitionHostInstancesRecursive(
-          parentViewTransition,
-          child.child,
-          newName,
-          oldName,
-          className,
-          previousMeasurements,
-          stopAtNestedViewTransitions,
-        )
-      ) {
-        inViewport = true;
-      }
-    }
-    child = child.sibling;
-  }
+      parentViewTransition.flags |= nestedChild.flags & AffectedParentLayout;
+    },
+  );
   return inViewport;
 }
 
@@ -990,40 +841,32 @@ export function measureNestedViewTransitions(
   changedParent: Fiber,
   gesture: boolean,
 ): void {
-  let child = changedParent.child;
-  while (child !== null) {
-    if (child.tag === ViewTransitionComponent) {
-      const props: ViewTransitionProps = child.memoizedProps;
-      const state: ViewTransitionState = child.stateNode;
-      const name = getViewTransitionName(props, state);
-      const className: ?string = getViewTransitionClassName(
-        props.default,
-        props.update,
-      );
-      const previousMeasurements = takePreviousMeasurements(child, gesture);
-      const inViewport = measureViewTransitionHostInstances(
+  visitNestedViewTransitions(changedParent, child => {
+    const props: ViewTransitionProps = child.memoizedProps;
+    const state: ViewTransitionState = child.stateNode;
+    const name = getViewTransitionName(props, state);
+    const className: ?string = getViewTransitionClassName(
+      props.default,
+      props.update,
+    );
+    const previousMeasurements = takePreviousMeasurements(child, gesture);
+    const inViewport = measureViewTransitionHostInstances(
+      child,
+      child.child,
+      name,
+      name, // Since this is unchanged, new and old name is the same.
+      className,
+      previousMeasurements,
+      false,
+    );
+    if ((child.flags & Update) !== NoFlags && inViewport) {
+      scheduleViewTransitionEvent(
         child,
-        child.child,
-        name,
-        name, // Since this is unchanged, new and old name is the same.
-        className,
-        previousMeasurements,
-        false,
+        enableGestureTransition && gesture
+          ? props.onGestureUpdate
+          : props.onUpdate,
+        gesture,
       );
-      if ((child.flags & Update) === NoFlags || !inViewport) {
-        // Nothing changed.
-      } else {
-        scheduleViewTransitionEvent(
-          child,
-          enableGestureTransition && gesture
-            ? props.onGestureUpdate
-            : props.onUpdate,
-          gesture,
-        );
-      }
-    } else if ((child.subtreeFlags & ViewTransitionStatic) !== NoFlags) {
-      measureNestedViewTransitions(child, gesture);
     }
-    child = child.sibling;
-  }
+  });
 }

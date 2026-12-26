@@ -4179,29 +4179,20 @@ function commitRoot(
     ? PassiveTransitionMask
     : PassiveMask;
   pendingViewTransitionEvents = null;
-  if (
+  const hasPassiveEffects =
     // If this subtree rendered with profiling this commit, we need to visit it to log it.
     (enableProfilerTimer &&
       enableComponentPerformanceTrack &&
       finishedWork.actualDuration !== 0) ||
-    (finishedWork.subtreeFlags & passiveSubtreeMask) !== NoFlags ||
-    (finishedWork.flags & passiveSubtreeMask) !== NoFlags
-  ) {
-    if (enableYieldingBeforePassive) {
-      // We don't schedule a separate task for flushing passive effects.
-      // Instead, we just rely on ensureRootIsScheduled below to schedule
-      // a callback for us to flush the passive effects.
-    } else {
-      // So we can clear these now to allow a new callback to be scheduled.
-      root.callbackNode = null;
-      root.callbackPriority = NoLane;
-      schedulePassiveEffects();
-    }
-  } else {
-    // If we don't have passive effects, we're not going to need to perform more work
-    // so we can clear the callback now.
+    ((finishedWork.flags | finishedWork.subtreeFlags) & passiveSubtreeMask) !==
+      NoFlags;
+  if (!hasPassiveEffects || !enableYieldingBeforePassive) {
+    // Clear the callback now so a new one can be scheduled if needed.
     root.callbackNode = null;
     root.callbackPriority = NoLane;
+  }
+  if (hasPassiveEffects && !enableYieldingBeforePassive) {
+    schedulePassiveEffects();
   }
 
   if (enableProfilerTimer) {
@@ -4228,17 +4219,12 @@ function commitRoot(
   // layout effects, and so on.
 
   // Check if there are any effects in the whole tree.
-  // TODO: This is left over from the effect list implementation, where we had
-  // to check for the existence of `firstEffect` to satisfy Flow. I think the
-  // only other reason this optimization exists is because it affects profiling.
-  // Reconsider whether this is necessary.
-  const subtreeHasBeforeMutationEffects =
-    (finishedWork.subtreeFlags & (BeforeMutationMask | MutationMask)) !==
+  const hasBeforeMutationEffects =
+    ((finishedWork.flags | finishedWork.subtreeFlags) &
+      (BeforeMutationMask | MutationMask)) !==
     NoFlags;
-  const rootHasBeforeMutationEffect =
-    (finishedWork.flags & (BeforeMutationMask | MutationMask)) !== NoFlags;
 
-  if (subtreeHasBeforeMutationEffects || rootHasBeforeMutationEffect) {
+  if (hasBeforeMutationEffects) {
     commitWithPriority(commitBeforeMutationPhase, root, finishedWork, lanes);
   }
 
@@ -4255,7 +4241,7 @@ function commitRoot(
 
   pendingEffectsStatus = PENDING_MUTATION_PHASE;
   if (shouldStartViewTransition) {
-    if (subtreeHasBeforeMutationEffects || rootHasBeforeMutationEffect) {
+    if (hasBeforeMutationEffects) {
       // The before-mutation phase disabled the event system. The mutation phase
       // is deferred until the browser calls the View Transition's update
       // callback, which can be a few frames away. Don't swallow user input
@@ -4521,11 +4507,10 @@ function flushLayoutEffects(): void {
 
   cleanUpIndicatorIfDone(root);
 
-  const subtreeHasLayoutEffects =
-    (finishedWork.subtreeFlags & LayoutMask) !== NoFlags;
-  const rootHasLayoutEffect = (finishedWork.flags & LayoutMask) !== NoFlags;
-
-  if (subtreeHasLayoutEffects || rootHasLayoutEffect) {
+  if (
+    ((finishedWork.flags | finishedWork.subtreeFlags) & LayoutMask) !==
+    NoFlags
+  ) {
     // The next phase is the layout phase, where we call effects that read
     // the host tree after it's been mutated. The idiomatic use case for this is
     // layout, but class component lifecycles also fire here for legacy reasons.

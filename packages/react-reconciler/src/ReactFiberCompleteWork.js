@@ -1059,6 +1059,21 @@ export function completeDehydratedBoundary(
   return false;
 }
 
+function transferSuspendedRetryQueue(
+  workInProgress: Fiber,
+  suspended: Fiber,
+): RetryQueue | null {
+  const retryQueue: RetryQueue | null = getFiberUpdateQueue(suspended) as any;
+  setFiberUpdateQueue(workInProgress, retryQueue);
+  scheduleRetryEffect(workInProgress, retryQueue);
+  if (retryQueue === null) {
+    // Its content is ready, but has to wait before it's shown.
+    // Then its lanes are all that brings it back.
+    workInProgress.lanes = mergeLanes(workInProgress.lanes, suspended.lanes);
+  }
+  return retryQueue;
+}
+
 // This is rare. As a part of completeWork, it would be compiled in every app.
 /** @noinline */
 function completeSuspenseListComponent(
@@ -1132,19 +1147,7 @@ function completeSuspenseListComponent(
             // We might bail out of the loop before finding any but that
             // doesn't matter since that means that the other boundaries that
             // we did find already has their listeners attached.
-            const retryQueue: RetryQueue | null = getFiberUpdateQueue(
-              suspended,
-            ) as any;
-            setFiberUpdateQueue(workInProgress, retryQueue);
-            scheduleRetryEffect(workInProgress, retryQueue);
-            if (retryQueue === null) {
-              // Its content is ready, but has to wait before it's shown.
-              // Then its lanes are all that brings it back.
-              workInProgress.lanes = mergeLanes(
-                workInProgress.lanes,
-                suspended.lanes,
-              );
-            }
+            transferSuspendedRetryQueue(workInProgress, suspended);
 
             if (getIsHydrating()) {
               // What's in the rows is on the page already, so there's nothing to hide. And
@@ -1210,18 +1213,10 @@ function completeSuspenseListComponent(
 
         // Ensure we transfer the update queue to the parent so that it doesn't
         // get lost if this row ends up dropped during a second pass.
-        const retryQueue: RetryQueue | null = getFiberUpdateQueue(
+        const retryQueue = transferSuspendedRetryQueue(
+          workInProgress,
           suspended,
-        ) as any;
-        setFiberUpdateQueue(workInProgress, retryQueue);
-        scheduleRetryEffect(workInProgress, retryQueue);
-        if (retryQueue === null) {
-          // A list around this one takes its lanes over from here.
-          workInProgress.lanes = mergeLanes(
-            workInProgress.lanes,
-            suspended.lanes,
-          );
-        }
+        );
 
         cutOffTailIfNeeded(renderState, true);
         // This might have been modified.
