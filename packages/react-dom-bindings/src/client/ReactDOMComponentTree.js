@@ -29,9 +29,19 @@ import {
   ActivityComponent,
 } from 'react-reconciler/src/ReactWorkTags';
 
-import {getParentHydrationBoundary} from './ReactFiberConfigDOM';
+// Null until hydrateRoot runs so createRoot bundles can tree-shake boundary lookup.
+let findParentHydrationBoundary:
+  | null
+  | ((targetInstance: Node) => null | SuspenseInstance | ActivityInstance) =
+  null;
 
-const randomKey = Math.random().toString(36).slice(2);
+export function setParentHydrationBoundaryFinder(
+  finder: (targetInstance: Node) => null | SuspenseInstance | ActivityInstance,
+): void {
+  findParentHydrationBoundary = finder;
+}
+
+export const randomKey: string = Math.random().toString(36).slice(2);
 const internalInstanceKey = '__reactFiber$' + randomKey;
 export const internalPropsKey: string = '__reactProps$' + randomKey;
 const internalContainerInstanceKey = '__reactContainer$' + randomKey;
@@ -114,13 +124,15 @@ export function getClosestInstanceFromNode(targetNode: Node): null | Fiber {
       // have one on the alternate so we need to check in case this was a
       // root.
       const alternate = targetInst.alternate;
+      const findBoundary = findParentHydrationBoundary;
       if (
-        targetInst.child !== null ||
-        (alternate !== null && alternate.child !== null)
+        findBoundary !== null &&
+        (targetInst.child !== null ||
+          (alternate !== null && alternate.child !== null))
       ) {
         // Next we need to figure out if the node that skipped past is
         // nested within a dehydrated boundary and if so, which one.
-        let hydrationInstance = getParentHydrationBoundary(targetNode);
+        let hydrationInstance = findBoundary(targetNode);
         while (hydrationInstance !== null) {
           // We found a suspense instance. That means that we haven't
           // hydrated it yet. Even though we leave the comments in the
@@ -140,7 +152,7 @@ export function getClosestInstanceFromNode(targetNode: Node): null | Fiber {
           // we haven't gotten to hydrate it yet. There might still be a
           // parent boundary that hasn't above this one so we need to find
           // the outer most that is known.
-          hydrationInstance = getParentHydrationBoundary(hydrationInstance);
+          hydrationInstance = findBoundary(hydrationInstance);
           // If we don't find one, then that should mean that the parent
           // host component also hasn't hydrated yet. We can return it
           // below since it will bail out on the isMounted check later.

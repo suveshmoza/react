@@ -11,12 +11,25 @@ import {getFiberCurrentPropsFromNode} from '../client/ReactDOMComponentTree';
 import {
   hasSameField,
   isCheckable,
-  isSameField,
   wasChanged,
 } from '../client/inputValueTracking';
 import {enqueueStateRestore} from './ReactDOMControlledComponent';
 import {batchedUpdates} from './ReactDOMUpdateBatching';
 import {enableHydrationChangeEvent} from 'shared/ReactFeatureFlags';
+
+type HydratingChangeHooks = {
+  isChangingNow: (field: any) => boolean,
+  onChangingField: (field: any) => void,
+  hasWaitingChange: (field: any) => boolean,
+  finishSelectChange: (field: any) => boolean,
+};
+
+// Null until hydrateRoot runs so createRoot bundles can tree-shake hydration event tracking.
+let hydratingChangeHooks: null | HydratingChangeHooks = null;
+
+export function setHydratingChangeHooks(hooks: HydratingChangeHooks): void {
+  hydratingChangeHooks = hooks;
+}
 
 // Fields that changed without an event that React could hear: someone changed them
 // before they hydrated, or the browser restored them. The app hears about each of
@@ -25,6 +38,10 @@ const missedChanges: Set<any> = new Set();
 // The fields that weren't written, because a person or the browser changed them and React
 // doesn't know about it yet. See isChanging.
 const unwrittenFields: Set<any> = new Set();
+
+export function hasUnwrittenFields(): boolean {
+  return unwrittenFields.size > 0;
+}
 
 export function restoreLater(field: any): true {
   unwrittenFields.add(field);
@@ -41,52 +58,11 @@ export function restoreUnwrittenFields(): void {
   }
 }
 
-// The event that something hydrates for right now. React handles it right after that.
-let hydratingEvent: any = null;
-
-// Returns the previous one, because an event can cause another one.
-export function setHydratingEvent(event: any): any {
-  const previousEvent = hydratingEvent;
-  hydratingEvent = event;
-  if (event === null && unwrittenFields.size > 0) {
-    // The browser event can stop before the field's handlers run.
-    setTimeout(restoreUnwrittenFields);
-  }
-  return previousEvent;
-}
-
-// Whether the field is hydrating for the event that changes it. Then this isn't a change
-// from before that.
-function isChangingNow(field: any): boolean {
-  if (hydratingEvent === null || !isSameField(hydratingEvent.target, field)) {
-    return false;
-  }
-  switch (hydratingEvent.type) {
-    case 'click':
-      return isCheckable(field);
-    case 'input':
-      return !isCheckable(field);
-    case 'change':
-      // For text, this only says that the field loses focus, long after the change.
-      return field.nodeName === 'SELECT' || field.type === 'file';
-    default:
-      return false;
-  }
-}
-
-// A select's input event can hydrate it before the native change arrives.
-// Keep the selection until that event or replay it if the change never arrives.
-const waitingForChange: Set<any> = new Set();
-
 export function finishSelectChange(field: any): boolean {
-  return waitingForChange.delete(field);
-}
-
-function replaySelectChange(field: any): void {
-  if (finishSelectChange(field)) {
-    dispatchChangeEvent(field);
-  }
-  restoreUnwrittenFields();
+  return (
+    hydratingChangeHooks !== null &&
+    hydratingChangeHooks.finishSelectChange(field)
+  );
 }
 
 export function queueChangeEvent(field: any): void {
@@ -95,29 +71,26 @@ export function queueChangeEvent(field: any): void {
     // For radio buttons, the change event only fires on the selected one.
     (field.type !== 'radio' || field.checked)
   ) {
-    if (!isChangingNow(field)) {
+    const hooks = hydratingChangeHooks;
+    if (hooks !== null && hooks.isChangingNow(field)) {
+      hooks.onChangingField(field);
+    } else {
       missedChanges.add(field);
-    } else if (
-      field.nodeName === 'SELECT' &&
-      hydratingEvent.type === 'input' &&
-      !waitingForChange.has(field)
-    ) {
-      waitingForChange.add(field);
-      setTimeout(replaySelectChange, 0, field);
     }
   }
 }
 
 // Whether the app still has to hear about a change of this field.
 export function hasMissedChange(node: any): boolean {
+  const hooks = hydratingChangeHooks;
   return (
-    isChangingNow(node) ||
-    (waitingForChange.size > 0 && waitingForChange.has(node)) ||
+    (hooks !== null &&
+      (hooks.isChangingNow(node) || hooks.hasWaitingChange(node))) ||
     hasSameField(missedChanges, node)
   );
 }
 
-function dispatchChangeEvent(field: any): void {
+export function dispatchChangeEvent(field: any): void {
   // An element only takes events of its own window.
   const view: any = field.ownerDocument.defaultView || window;
   const dispatch = (type: string, Constructor: any, cancelable: boolean) => {

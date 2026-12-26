@@ -13,10 +13,15 @@ import type {SuspenseInstance} from './ReactFiberConfig';
 import {
   clearSuspenseBoundary,
   clearSuspenseBoundaryFromContainer,
+  finalizeHydratedChildren,
   flushHydrationEvents,
+  hydrateHoistable,
+  isSuspenseInstanceFallback,
+  isSuspenseInstancePending,
   registerSuspenseInstanceRetry,
 } from './ReactFiberConfig';
 import {
+  didContextOfDehydratedBoundaryChange,
   mountHydratingBoundary,
   updateDehydratedHostRoot,
   updateDehydratedBoundary,
@@ -48,6 +53,7 @@ import {
   isDehydrated,
 } from './ReactFiberPausedRender';
 import {getPermanentFiber} from './ReactFiberPermanentFiber';
+import {pushDehydratedActivitySuspenseHandler} from './ReactFiberSuspenseContext';
 import {throwWhileHydrating} from './ReactFiberThrow';
 import {
   getTreeId,
@@ -152,8 +158,13 @@ export type HydrationImplementation = {
   commitShowHideSuspenseBoundary: typeof commitShowHideSuspenseBoundary,
   commitHydrationCallbacks: typeof commitHydrationCallbacks,
   completeDehydratedBoundary: typeof completeDehydratedBoundary,
+  didContextOfDehydratedBoundaryChange: typeof didContextOfDehydratedBoundaryChange,
+  finalizeHydratedChildren: typeof finalizeHydratedChildren,
   flushHydrationEvents: typeof flushHydrationEvents,
   getTreeId: typeof getTreeId,
+  hydrateHoistable: typeof hydrateHoistable,
+  isSuspenseInstanceFallback: typeof isSuspenseInstanceFallback,
+  isSuspenseInstancePending: typeof isSuspenseInstancePending,
   mountHydratingBoundary: typeof mountHydratingBoundary,
   isStarved: typeof isStarved,
   markInterrupted: typeof markInterrupted,
@@ -161,6 +172,7 @@ export type HydrationImplementation = {
   popHydrationParentOnInterruptedWork: typeof popHydrationParentOnInterruptedWork,
   prepareToHydrateHostInstance: typeof prepareToHydrateHostInstance,
   prepareToHydrateHostTextInstance: typeof prepareToHydrateHostTextInstance,
+  pushDehydratedActivitySuspenseHandler: typeof pushDehydratedActivitySuspenseHandler,
   pushMaterializedTreeId: typeof pushMaterializedTreeId,
   pushTreeId: typeof pushTreeId,
   queueErrorsBeforePause: typeof queueErrorsBeforePause,
@@ -186,8 +198,13 @@ function createHydrationImplementation(): HydrationImplementation {
     commitHostHydratedInstances,
     commitShowHideSuspenseBoundary,
     completeDehydratedBoundary,
+    didContextOfDehydratedBoundaryChange,
+    finalizeHydratedChildren,
     flushHydrationEvents,
     getTreeId,
+    hydrateHoistable,
+    isSuspenseInstanceFallback,
+    isSuspenseInstancePending,
     mountHydratingBoundary,
     isStarved,
     markInterrupted,
@@ -195,6 +212,7 @@ function createHydrationImplementation(): HydrationImplementation {
     popHydrationParentOnInterruptedWork,
     prepareToHydrateHostInstance,
     prepareToHydrateHostTextInstance,
+    pushDehydratedActivitySuspenseHandler,
     pushMaterializedTreeId,
     pushTreeId,
     queueErrorsBeforePause,

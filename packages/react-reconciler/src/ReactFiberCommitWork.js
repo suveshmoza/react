@@ -171,7 +171,6 @@ import {
   getHoistableRoot,
   acquireResource,
   releaseResource,
-  hydrateHoistable,
   createHoistableInstance,
   mountHoistable,
   unmountHoistable,
@@ -1622,7 +1621,7 @@ function commitMutationEffectsOnHoistable(
       // mounted by the reappear path when the Activity becomes visible.
       finishedWork.stateNode = offscreenSubtreeIsHidden
         ? createHoistableInstance(type, props, root.containerInfo, finishedWork)
-        : hydrateHoistable(hoistableRoot, type, props, finishedWork);
+        : hydration.hydrateHoistable(hoistableRoot, type, props, finishedWork);
     }
   }
 }

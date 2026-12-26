@@ -2442,13 +2442,12 @@ export function updateDehydratedBoundary(
           instance,
           prevState.treeContext,
         );
-        const primaryChildFragment = isActivity
-          ? updateActivityChildren(null, workInProgress, nextProps, renderLanes)
-          : updateSuspensePrimaryChildren(
-              null,
-              workInProgress,
-              nextProps.children,
-            );
+        const primaryChildFragment = updateDehydratedBoundaryPrimaryChildren(
+          workInProgress,
+          nextProps,
+          isActivity,
+          renderLanes,
+        );
         // Says that this isn't on the page yet as far as events are concerned. It's like
         // Placement, but the nodes are there already. Strict Mode still treats it as new.
         primaryChildFragment.flags |= Hydrating | PlacementDEV;
@@ -2459,9 +2458,12 @@ export function updateDehydratedBoundary(
 
   // Render it on the client. First, this deletes the HTML.
   reconcileChildFibers(workInProgress, current.child, null, renderLanes);
-  const primaryChildFragment = isActivity
-    ? updateActivityChildren(null, workInProgress, nextProps, renderLanes)
-    : updateSuspensePrimaryChildren(null, workInProgress, nextProps.children);
+  const primaryChildFragment = updateDehydratedBoundaryPrimaryChildren(
+    workInProgress,
+    nextProps,
+    isActivity,
+    renderLanes,
+  );
   // The boundary has mounted, but this is new.
   primaryChildFragment.flags |= Placement;
   if (isActivity) {
@@ -2470,6 +2472,17 @@ export function updateDehydratedBoundary(
   }
   workInProgress.memoizedState = null;
   return primaryChildFragment;
+}
+
+function updateDehydratedBoundaryPrimaryChildren(
+  workInProgress: Fiber,
+  nextProps: any,
+  isActivity: boolean,
+  renderLanes: Lanes,
+): Fiber {
+  return isActivity
+    ? updateActivityChildren(null, workInProgress, nextProps, renderLanes)
+    : updateSuspensePrimaryChildren(null, workInProgress, nextProps.children);
 }
 
 function queueErrorOfServer(instance: SuspenseInstance): void {
@@ -3303,7 +3316,7 @@ export function pushResumedWork(
 // What's in a boundary may read any context. If one changes before it has
 // hydrated, it has to hydrate first, with the values that the server had.
 /** @noinline */
-function didContextOfDehydratedBoundaryChange(
+export function didContextOfDehydratedBoundaryChange(
   current: Fiber,
   workInProgress: Fiber,
   renderLanes: Lanes,
@@ -3371,7 +3384,7 @@ function attemptEarlyBailoutIfNoScheduledUpdate(
       const state: ActivityState | null = workInProgress.memoizedState;
       if (state !== null) {
         if (
-          didContextOfDehydratedBoundaryChange(
+          hydration.didContextOfDehydratedBoundaryChange(
             current,
             workInProgress,
             renderLanes,
@@ -3385,7 +3398,7 @@ function attemptEarlyBailoutIfNoScheduledUpdate(
         // been unsuspended it has committed as a hydrated Activity component.
         // If it needs to be retried, it should have work scheduled on it.
         workInProgress.flags |= DidCapture;
-        pushDehydratedActivitySuspenseHandler(workInProgress);
+        hydration.pushDehydratedActivitySuspenseHandler(workInProgress);
         return null;
       }
       break;
@@ -3395,7 +3408,7 @@ function attemptEarlyBailoutIfNoScheduledUpdate(
       if (state !== null) {
         if (state.dehydrated !== null) {
           if (
-            didContextOfDehydratedBoundaryChange(
+            hydration.didContextOfDehydratedBoundaryChange(
               current,
               workInProgress,
               renderLanes,

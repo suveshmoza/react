@@ -107,7 +107,6 @@ import {
   appendInitialChild,
   replaceInitialChildren,
   finalizeInitialChildren,
-  finalizeHydratedChildren,
   supportsMutation,
   supportsPersistence,
   supportsResources,
@@ -1812,7 +1811,7 @@ function completeWork(
             currentHostContext,
           );
           if (
-            finalizeHydratedChildren(
+            hydration.finalizeHydratedChildren(
               workInProgress.stateNode,
               type,
               newProps,

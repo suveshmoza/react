@@ -186,6 +186,14 @@ function startHydrating(
   container: Container | HydratableInstance,
   firstInstance: null | HydratableInstance,
 ): void {
+  if (HydrationMismatchException === null) {
+    HydrationMismatchException = forgetStack(
+      new Error(
+        'Hydration Mismatch Exception: This is not a real error, and should not leak into ' +
+          "userspace. If you're seeing this, it's likely a bug in React.",
+      ),
+    );
+  }
   nextHydratableInstance = firstInstance;
   endOfLoadingHTML = getEndOfLoadingHTML(container);
   hydrationParentFiber = fiber;
@@ -271,12 +279,7 @@ function tryHydrateText(fiber: Fiber, nextInstance: any) {
   return false;
 }
 
-export const HydrationMismatchException: mixed = forgetStack(
-  new Error(
-    'Hydration Mismatch Exception: This is not a real error, and should not leak into ' +
-      "userspace. If you're seeing this, it's likely a bug in React.",
-  ),
-);
+export let HydrationMismatchException: mixed = null;
 
 // Hydration can be faster than the HTML arrives. What's missing at the end of it isn't
 // a mismatch yet, so this suspends until there's more.

@@ -14,19 +14,24 @@ import type {
   SuspenseInstance,
 } from '../client/ReactFiberConfigDOM';
 import type {DOMEventName} from '../events/DOMEventNames';
-import type {Fiber} from 'react-reconciler/src/ReactInternalTypes';
+import type {Fiber, FiberRoot} from 'react-reconciler/src/ReactInternalTypes';
 import type {EventPriority} from 'react-reconciler/src/ReactEventPriorities';
 
 import {
   unstable_scheduleCallback as scheduleCallback,
   unstable_NormalPriority as NormalPriority,
 } from 'scheduler';
-import {getNearestMountedFiber} from 'react-reconciler/src/ReactFiberTreeReflection';
+import {
+  getActivityInstanceFromFiber,
+  getContainerFromFiber,
+  getNearestMountedFiber,
+  getSuspenseInstanceFromFiber,
+} from 'react-reconciler/src/ReactFiberTreeReflection';
+import {isRootDehydrated} from 'react-reconciler/src/ReactFiberShellHydration';
 import {
   findInstanceBlockingTarget,
   return_targetInst,
   setEventReplaying,
-  getDehydratedInstance,
 } from './ReactDOMEventListener';
 import {isDiscreteEventThatRequiresHydration} from './DOMEventProperties';
 import {dispatchEventForPluginEventSystem} from './DOMPluginEventSystem';
@@ -37,7 +42,13 @@ import {
   getInstanceFromNode,
   getClosestInstanceFromNode,
   getFiberCurrentPropsFromNode,
+  setParentHydrationBoundaryFinder,
 } from '../client/ReactDOMComponentTree';
+import {setHydrationBoundaryNodesReader} from '../client/ReactDOMChangedOutside';
+import {
+  getNodesOfHydrationBoundary,
+  getParentHydrationBoundary,
+} from '../client/ReactFiberConfigDOM';
 import {HostRoot} from 'react-reconciler/src/ReactWorkTags';
 import {isHigherEventPriority} from 'react-reconciler/src/ReactEventPriorities';
 import {startFormAction} from './plugins/FormActionEventPlugin';
@@ -52,7 +63,14 @@ import {
   attemptSynchronousHydration,
 } from 'react-reconciler/src/ReactFiberReconciler';
 
-import {replayChangeEvents, setHydratingEvent} from './ReactDOMMissedChanges';
+import {
+  dispatchChangeEvent,
+  hasUnwrittenFields,
+  replayChangeEvents,
+  restoreUnwrittenFields,
+  setHydratingChangeHooks,
+} from './ReactDOMMissedChanges';
+import {isCheckable, isSameField} from '../client/inputValueTracking';
 import {enableHydrationChangeEvent} from 'shared/ReactFeatureFlags';
 
 // TODO: Upgrade this definition once we're on a newer version of Flow that
@@ -513,8 +531,84 @@ function dispatchBlockedEvent(
   );
 }
 
+// The event that something hydrates for right now. React handles it right after that.
+let hydratingEvent: any = null;
+// A select's input event can hydrate it before the native change arrives.
+// Keep the selection until that event or replay it if the change never arrives.
+const waitingForChange: Set<any> = new Set();
+
+function setHydratingEvent(event: any): any {
+  const previousEvent = hydratingEvent;
+  hydratingEvent = event;
+  if (event === null && hasUnwrittenFields()) {
+    // The browser event can stop before the field's handlers run.
+    setTimeout(restoreUnwrittenFields);
+  }
+  return previousEvent;
+}
+
+function isChangingNow(field: any): boolean {
+  if (hydratingEvent === null || !isSameField(hydratingEvent.target, field)) {
+    return false;
+  }
+  switch (hydratingEvent.type) {
+    case 'click':
+      return isCheckable(field);
+    case 'input':
+      return !isCheckable(field);
+    case 'change':
+      return field.nodeName === 'SELECT' || field.type === 'file';
+    default:
+      return false;
+  }
+}
+
+function replaySelectChange(field: any): void {
+  if (waitingForChange.delete(field)) {
+    dispatchChangeEvent(field);
+  }
+  restoreUnwrittenFields();
+}
+
+function onChangingField(field: any): void {
+  if (
+    field.nodeName === 'SELECT' &&
+    hydratingEvent.type === 'input' &&
+    !waitingForChange.has(field)
+  ) {
+    waitingForChange.add(field);
+    setTimeout(replaySelectChange, 0, field);
+  }
+}
+
+// Returns what events inside of this mounted fiber have to wait for.
+function getDehydratedInstance(
+  fiber: Fiber,
+): null | Container | SuspenseInstance | ActivityInstance {
+  if (fiber.tag === HostRoot) {
+    const root: FiberRoot = fiber.stateNode;
+    return isRootDehydrated(root) ? getContainerFromFiber(fiber) : null;
+  }
+  return (
+    getSuspenseInstanceFromFiber(fiber) || getActivityInstanceFromFiber(fiber)
+  );
+}
+
 // Called before the first root that hydrates is created, like enableHydration in
 // the reconciler.
 export function enableEventReplaying(): void {
-  setEventReplaying({clearIfContinuousEvent, dispatchBlockedEvent});
+  setParentHydrationBoundaryFinder(getParentHydrationBoundary);
+  setHydrationBoundaryNodesReader(getNodesOfHydrationBoundary);
+  setHydratingChangeHooks({
+    isChangingNow,
+    onChangingField,
+    hasWaitingChange: field =>
+      waitingForChange.size > 0 && waitingForChange.has(field),
+    finishSelectChange: field => waitingForChange.delete(field),
+  });
+  setEventReplaying({
+    clearIfContinuousEvent,
+    dispatchBlockedEvent,
+    getDehydratedInstance,
+  });
 }

@@ -9,7 +9,7 @@
 
 import type {EventPriority} from 'react-reconciler/src/ReactEventPriorities';
 import type {AnyNativeEvent} from '../events/PluginModuleType';
-import type {Fiber, FiberRoot} from 'react-reconciler/src/ReactInternalTypes';
+import type {Fiber} from 'react-reconciler/src/ReactInternalTypes';
 import type {
   Container,
   ActivityInstance,
@@ -17,12 +17,7 @@ import type {
 } from '../client/ReactFiberConfigDOM';
 import type {DOMEventName} from '../events/DOMEventNames';
 
-import {
-  getNearestMountedFiber,
-  getContainerFromFiber,
-  getActivityInstanceFromFiber,
-  getSuspenseInstanceFromFiber,
-} from 'react-reconciler/src/ReactFiberTreeReflection';
+import {getNearestMountedFiber} from 'react-reconciler/src/ReactFiberTreeReflection';
 import {
   HostRoot,
   ActivityComponent,
@@ -55,7 +50,6 @@ import {
   IdleEventPriority,
 } from 'react-reconciler/src/ReactEventPriorities';
 import ReactSharedInternals from 'shared/ReactSharedInternals';
-import {isRootDehydrated} from 'react-reconciler/src/ReactFiberShellHydration';
 
 type EventReplaying = {
   clearIfContinuousEvent: (
@@ -69,6 +63,9 @@ type EventReplaying = {
     targetContainer: EventTarget,
     nativeEvent: AnyNativeEvent,
   ) => void,
+  getDehydratedInstance: (
+    fiber: Fiber,
+  ) => null | Container | SuspenseInstance | ActivityInstance,
 };
 
 // Null until something hydrates. Before that, nothing can block an event.
@@ -247,7 +244,9 @@ export function findInstanceBlockingTarget(
     const nearestMounted = getNearestMountedFiber(targetInst);
     if (nearestMounted !== null) {
       const blockedOn =
-        eventReplaying === null ? null : getDehydratedInstance(nearestMounted);
+        eventReplaying === null
+          ? null
+          : eventReplaying.getDehydratedInstance(nearestMounted);
       if (blockedOn !== null) {
         // Queue the event to be replayed later. Abort dispatching since we
         // don't want this event dispatched twice through the event system.
@@ -276,19 +275,6 @@ function canBeDehydrated(fiber: Fiber): boolean {
   const tag = fiber.tag;
   return (
     tag === SuspenseComponent || tag === ActivityComponent || tag === HostRoot
-  );
-}
-
-// Returns what events inside of this mounted fiber have to wait for.
-export function getDehydratedInstance(
-  fiber: Fiber,
-): null | Container | SuspenseInstance | ActivityInstance {
-  if (fiber.tag === HostRoot) {
-    const root: FiberRoot = fiber.stateNode;
-    return isRootDehydrated(root) ? getContainerFromFiber(fiber) : null;
-  }
-  return (
-    getSuspenseInstanceFromFiber(fiber) || getActivityInstanceFromFiber(fiber)
   );
 }
 

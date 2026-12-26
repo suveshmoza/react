@@ -44,11 +44,19 @@ import {setEnabled} from '../events/ReactDOMEventListener';
 import {TEXT_NODE} from './HTMLNodeType';
 import {getInstanceFromNode, isOwnedInstance} from './ReactDOMComponentTree';
 import {
-  getNodesOfHydrationBoundary,
   getParentNodeInContainer,
   shouldSetTextContent,
 } from './ReactFiberConfigDOM';
 import {getSelectionInformation, restoreSelection} from './ReactInputSelection';
+
+// Null until hydrateRoot runs so createRoot bundles can tree-shake boundary scanning.
+let readHydrationBoundaryNodes: null | ((instance: any) => Array<Node>) = null;
+
+export function setHydrationBoundaryNodesReader(
+  reader: (instance: any) => Array<Node>,
+): void {
+  readHydrationBoundaryNodes = reader;
+}
 
 // Translators and extensions change the page too. They replace a text by a <font> with
 // the translation, merge several texts into one, or wrap and move elements. We still have
@@ -168,8 +176,11 @@ function collectNodes(parent: Fiber, isHidden: boolean, nodes: Nodes): void {
       nodes.set(child.stateNode, isHidden ? '' : child.memoizedProps);
     } else if (child.tag === HostComponent) {
       nodes.set(child.stateNode, null);
-    } else if (child.tag === DehydratedFragment) {
-      getNodesOfHydrationBoundary(child.stateNode).forEach(node =>
+    } else if (
+      child.tag === DehydratedFragment &&
+      readHydrationBoundaryNodes !== null
+    ) {
+      readHydrationBoundaryNodes(child.stateNode).forEach(node =>
         nodes.set(node, null),
       );
     } else if (!isHostParent(child)) {

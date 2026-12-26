@@ -22,10 +22,7 @@ import {
 } from './ReactWorkTags';
 import {NoFlags, DidCapture} from './ReactFiberFlags';
 import {getParentOfChildren} from './ReactFiberPermanentFiber';
-import {
-  isSuspenseInstancePending,
-  isSuspenseInstanceFallback,
-} from './ReactFiberConfig';
+import {hydration} from './ReactFiberHydrationContext';
 
 // A null SuspenseState represents an unsuspended normal Suspense boundary.
 // A non-null SuspenseState means that it is blocked for one reason or another.
@@ -153,8 +150,8 @@ export function findFirstSuspended(row: Fiber): null | Fiber {
         const dehydrated: null | SuspenseInstance = state.dehydrated;
         if (
           dehydrated === null ||
-          isSuspenseInstancePending(dehydrated) ||
-          isSuspenseInstanceFallback(dehydrated)
+          hydration.isSuspenseInstancePending(dehydrated) ||
+          hydration.isSuspenseInstanceFallback(dehydrated)
         ) {
           return node;
         }
