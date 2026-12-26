@@ -72,12 +72,12 @@ import {isCompatibleFamilyForHotReloading} from './ReactFiberHotReloading';
 import {canRenderPartialChildren} from './ReactFiberPermanentTree';
 import {
   addFiberDeletion,
+  getFiberRef,
   getFiberRenderId,
   getFiberType,
   getPendingPropsInDEV,
   getPermanentFiber,
   hasPartialChildren,
-  hasSameFiberRef,
   getChildrenWithWork,
   isComponentFiber,
   setFiberRef,
@@ -107,7 +107,7 @@ import {
   mayReuseMountedChildren,
   reuseMountedChildren,
   compareMemo,
-  currentRenderSlotBits,
+  currentRenderSlot,
   currentRootRenderLanes,
 } from './ReactFiberPausedRender';
 import {pushTreeFork} from './ReactFiberTreeContext';
@@ -1372,7 +1372,8 @@ function getSpecialChildProps(child: Fiber, nextChild: any): any {
     case HostPortal:
       return isSamePortal(child, nextChild) ? nextChild.children : OtherNode;
     case Fragment:
-      return hasSameFiberRef(child, null) && isSameFragment(child, nextChild)
+      return (child.mode & HasAnyRefMode) === NoMode &&
+        isSameFragment(child, nextChild)
         ? isArray(nextChild)
           ? nextChild
           : nextChild.props.children
@@ -1387,7 +1388,7 @@ function getSpecialChildProps(child: Fiber, nextChild: any): any {
 function releaseWork(permanent: Fiber): void {
   const work = permanent.alternate;
   permanent.alternate = null;
-  if (work === null || getFiberRenderId(work) === currentRenderSlotBits) {
+  if (work === null || getFiberRenderId(work) === currentRenderSlot) {
     return;
   }
   const workRenderId = getFiberRenderId(work);
@@ -1878,7 +1879,7 @@ export function reconcileChildrenInPlace(
         (tag === HostComponent && child.child === null)) &&
       (nextRef === null
         ? (child.mode & HasAnyRefMode) === NoMode
-        : hasSameFiberRef(child, nextRef)) &&
+        : getFiberRef(child) === nextRef) &&
       !includesSomeLane(child.lanes | child.childLanes, lanes) &&
       !(mayHaveContextChange && mayReadContext(child))
     ) {

@@ -26,6 +26,7 @@ const RECONCILER_ORDER = [
   'ReactFiberPausedRender',
   'ReactFiberSuspenseComponent',
   'ReactFiberThrow',
+  'ReactFiberPermanentFiber',
   'ReactFiberPermanentTree',
   'ReactChildFiber',
   'ReactFiberHostUpdate',

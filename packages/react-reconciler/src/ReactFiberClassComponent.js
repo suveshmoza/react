@@ -476,12 +476,18 @@ function checkClassInstance(workInProgress: Fiber, ctor: any, newProps: any) {
   }
 }
 
+function readClassContext(ctor: any): any {
+  const contextType = ctor.contextType;
+  return typeof contextType === 'object' && contextType !== null
+    ? readContext(contextType as any)
+    : emptyContextObject;
+}
+
 function constructClassInstance(
   workInProgress: Fiber,
   ctor: any,
   props: any,
 ): any {
-  let context = emptyContextObject;
   const contextType = ctor.contextType;
 
   if (__DEV__) {
@@ -522,9 +528,7 @@ function constructClassInstance(
     }
   }
 
-  if (typeof contextType === 'object' && contextType !== null) {
-    context = readContext(contextType as any);
-  }
+  const context = readClassContext(ctor);
 
   let instance = new ctor(props, context);
   // Instantiate twice to help detect side-effects.
@@ -721,12 +725,7 @@ function mountClassInstance(
 
   initializeUpdateQueue(workInProgress);
 
-  const contextType = ctor.contextType;
-  if (typeof contextType === 'object' && contextType !== null) {
-    instance.context = readContext(contextType);
-  } else {
-    instance.context = emptyContextObject;
-  }
+  instance.context = readClassContext(ctor);
 
   if (__DEV__) {
     if (instance.state === newProps) {
@@ -754,8 +753,6 @@ function mountClassInstance(
       instance,
     );
   }
-
-  instance.state = workInProgress.memoizedState;
 
   const getDerivedStateFromProps = ctor.getDerivedStateFromProps;
   if (typeof getDerivedStateFromProps === 'function') {
@@ -842,11 +839,7 @@ function updateClassInstance(
   instance.props = oldProps;
 
   const oldContext = instance.context;
-  const contextType = ctor.contextType;
-  let nextContext = emptyContextObject;
-  if (typeof contextType === 'object' && contextType !== null) {
-    nextContext = readContext(contextType);
-  }
+  const nextContext = readClassContext(ctor);
 
   const getDerivedStateFromProps = ctor.getDerivedStateFromProps;
   const hasNewLifecycles =
@@ -889,15 +882,12 @@ function updateClassInstance(
     current !== null &&
     (unresolvedOldProps !== current.memoizedProps ||
       oldState !== current.memoizedState);
+  const currentDeps = current !== null ? getFiberDependencies(current) : null;
   if (
     unresolvedOldProps === unresolvedNewProps &&
     oldState === newState &&
     !checkHasForceUpdateAfterProcessing() &&
-    !(
-      current !== null &&
-      getFiberDependencies(current) !== null &&
-      checkIfContextChanged(getFiberDependencies(current) as any)
-    )
+    !(currentDeps !== null && checkIfContextChanged(currentDeps))
   ) {
     // If an update was already in progress, we should schedule an Update
     // effect even though we're bailing out, so that cWU/cDU are called.
@@ -931,9 +921,7 @@ function updateClassInstance(
     // both before and after `shouldComponentUpdate` has been called. Not ideal,
     // but I'm loath to refactor this function. This only happens for memoized
     // components so it's not that common.
-    (current !== null &&
-      getFiberDependencies(current) !== null &&
-      checkIfContextChanged(getFiberDependencies(current) as any));
+    (currentDeps !== null && checkIfContextChanged(currentDeps));
 
   if (shouldUpdate) {
     // In order to support react-lifecycles-compat polyfilled components,

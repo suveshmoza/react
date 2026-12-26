@@ -183,9 +183,9 @@ import {
 import {canHavePartialChildren} from './ReactFiberPermanentTree';
 import {
   getFiberRenderId,
+  getFiberType,
   getFiberUpdateQueue,
   getParentOfChildren,
-  getResolvedFiberType,
   setFiberUpdateQueue,
 } from './ReactFiberPermanentFiber';
 import {popTreeContext} from './ReactFiberTreeContext';
@@ -1884,7 +1884,7 @@ function completeWork(
       // Pop provider fiber
       const context: ReactContext<any> =
         (workInProgress.mode & HasResolvedTypeMode) !== NoMode
-          ? getResolvedFiberType(workInProgress)
+          ? getFiberType(workInProgress)
           : workInProgress.elementType;
       popProvider(context, workInProgress);
       bubbleProperties(workInProgress);

@@ -156,7 +156,7 @@ import {
   HasUpdateQueueMode,
   NoMode,
   ProfileMode,
-  RenderIdMask,
+  RenderIdShift,
 } from './ReactTypeOfMode';
 import {deferHiddenCallbacks} from './ReactFiberClassUpdateQueue';
 import {
@@ -1504,7 +1504,7 @@ function skipToEffect(fiber: Fiber, mask: Flags): Fiber {
       if (
         child === null ||
         child.sibling !== null ||
-        (child.mode & RenderIdMask) !== (fiber.mode & RenderIdMask)
+        child.mode >> RenderIdShift !== fiber.mode >> RenderIdShift
       ) {
         break;
       }
@@ -3926,35 +3926,33 @@ function accumulateSuspenseyCommitOnFiber(
 function commitPassiveUnmountDeletions(parentFiber: Fiber): void {
   // Deletion effects can be scheduled on any fiber type. They need to happen
   // before the effects of the remaining children.
-  if ((parentFiber.mode & HasDeletionsMode) !== NoMode) {
-    const deletions = getFiberDeletions(parentFiber);
-    if (deletions !== null) {
-      for (let i = 0; i < deletions.length; i++) {
-        const childToDelete = deletions[i];
-        const prevEffectStart = pushComponentEffectStart();
-        // TODO: Convert this to use recursion
-        nextEffect = childToDelete;
-        commitPassiveUnmountEffectsInsideOfDeletedTree_begin(
+  const deletions = getFiberDeletions(parentFiber);
+  if (deletions !== null) {
+    for (let i = 0; i < deletions.length; i++) {
+      const childToDelete = deletions[i];
+      const prevEffectStart = pushComponentEffectStart();
+      // TODO: Convert this to use recursion
+      nextEffect = childToDelete;
+      commitPassiveUnmountEffectsInsideOfDeletedTree_begin(
+        childToDelete,
+        parentFiber,
+      );
+      if (
+        enableProfilerTimer &&
+        enableProfilerCommitHooks &&
+        enableComponentPerformanceTrack &&
+        (childToDelete.mode & ProfileMode) !== NoMode &&
+        componentEffectStartTime >= 0 &&
+        componentEffectEndTime >= 0 &&
+        componentEffectEndTime - componentEffectStartTime > 0.05
+      ) {
+        logComponentUnmount(
           childToDelete,
-          parentFiber,
+          componentEffectStartTime,
+          componentEffectEndTime,
         );
-        if (
-          enableProfilerTimer &&
-          enableProfilerCommitHooks &&
-          enableComponentPerformanceTrack &&
-          (childToDelete.mode & ProfileMode) !== NoMode &&
-          componentEffectStartTime >= 0 &&
-          componentEffectEndTime >= 0 &&
-          componentEffectEndTime - componentEffectStartTime > 0.05
-        ) {
-          logComponentUnmount(
-            childToDelete,
-            componentEffectStartTime,
-            componentEffectEndTime,
-          );
-        }
-        popComponentEffectStart(prevEffectStart);
       }
+      popComponentEffectStart(prevEffectStart);
     }
   }
 }

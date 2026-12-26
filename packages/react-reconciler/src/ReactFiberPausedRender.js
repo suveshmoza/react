@@ -40,7 +40,6 @@ import {
   getPermanentFiber,
   getSiblingInFinishedTree,
   hasPartialChildren,
-  hasSameFiberRef,
   isComponentFiber,
   setFiberDeletions,
   setFiberRef,
@@ -107,9 +106,9 @@ import {
   HasViewTransitionMode,
   IncompleteMode,
   MaxRenderSlot,
+  ModeWithoutRenderIdMask,
   NoMode,
   NotStartedMode,
-  RenderIdMask,
   RenderIdShift,
 } from './ReactTypeOfMode';
 import {
@@ -158,7 +157,7 @@ export type NodeChanges = {
 
 export type PausedRender = {
   id: number,
-  slotBits: number,
+  slot: number,
   root: Fiber,
   // The lanes that were rendered, and those including entangled ones.
   lanes: Lanes,
@@ -236,7 +235,8 @@ let changeOfInstances: number = 0;
 
 // The render in progress.
 export let currentRenderId: number = 0;
-// Pre-shifted 12-bit render slot stored inside fiber.mode (0 = permanent).
+// 12-bit render slot (1..4095) and its pre-shifted value for fiber.mode (0 = permanent).
+export let currentRenderSlot: number = 0;
 export let currentRenderSlotBits: number = 0;
 let lastRenderSlot: number = 0;
 let canReuseLastSlot: boolean = false;
@@ -250,7 +250,7 @@ export function markRenderSlotDirty(): void {
 }
 
 export function onPermanentTreeSettled(): void {
-  if (!currentRenderHadDirtyWork && currentRenderSlotBits !== 0) {
+  if (!currentRenderHadDirtyWork && currentRenderSlot !== 0) {
     canReuseLastSlot = true;
   }
 }
@@ -260,63 +260,62 @@ export function registerRootForSlotSweep(root: FiberRoot): void {
 }
 
 /** @noinline */
-function allocateRenderSlotBitsSlow(reuse: boolean): number {
+function allocateRenderSlotSlow(reuse: boolean): number {
   let pausedSlots: Set<number> | null = null;
-  const liveRoots: Array<FiberRoot> = [];
   let write = 0;
   for (let i = 0; i < rootsWithDirtySlots.length; i++) {
     const entry = rootsWithDirtySlots[i];
     const root: FiberRoot | void = hasWeakRef ? entry.deref() : entry;
     if (root !== undefined) {
       rootsWithDirtySlots[write++] = entry;
-      liveRoots.push(root);
       const paused = root.pausedRenders;
       if (paused !== null) {
         if (pausedSlots === null) {
           pausedSlots = new Set();
         }
         for (let j = 0; j < paused.length; j++) {
-          pausedSlots.add(paused[j].slotBits);
+          pausedSlots.add(paused[j].slot);
         }
       }
     }
   }
   rootsWithDirtySlots.length = write;
-  if (
-    reuse &&
-    (pausedSlots === null || !pausedSlots.has(currentRenderSlotBits))
-  ) {
-    return currentRenderSlotBits;
+  if (reuse && (pausedSlots === null || !pausedSlots.has(currentRenderSlot))) {
+    return currentRenderSlot;
   }
-  let slotBits: number;
+  let slot: number;
   do {
     if (lastRenderSlot >= MaxRenderSlot) {
-      for (let i = 0; i < liveRoots.length; i++) {
-        const rootFiber = liveRoots[i].current;
-        if (rootFiber != null) {
-          const stack: Array<Fiber> = [rootFiber];
-          while (stack.length > 0) {
-            const node: Fiber = stack.pop() as any;
-            node.mode &= ~RenderIdMask;
-            const alt = node.alternate;
-            if (
-              alt !== null &&
-              (pausedSlots === null ||
-                !pausedSlots.has(alt.mode & RenderIdMask))
-            ) {
-              node.alternate = null;
+      for (let i = 0; i < write; i++) {
+        const entry = rootsWithDirtySlots[i];
+        const root: FiberRoot | void = hasWeakRef ? entry.deref() : entry;
+        let node: Fiber | null = root !== undefined ? root.current : null;
+        while (node !== null) {
+          node.mode &= ModeWithoutRenderIdMask;
+          const alt = node.alternate;
+          if (
+            alt !== null &&
+            (pausedSlots === null || !pausedSlots.has(getFiberRenderId(alt)))
+          ) {
+            node.alternate = null;
+          }
+          if (node.child !== null) {
+            node = node.child;
+          } else {
+            while (node !== null && node.sibling === null) {
+              node = node.return;
             }
-            for (let c = node.child; c !== null; c = c.sibling) {
-              stack.push(c);
+            if (node !== null) {
+              node = node.sibling;
             }
           }
         }
       }
       lastRenderSlot = 0;
     }
-    slotBits = ++lastRenderSlot << RenderIdShift;
-  } while (pausedSlots !== null && pausedSlots.has(slotBits));
-  return slotBits;
+    slot = ++lastRenderSlot;
+  } while (pausedSlots !== null && pausedSlots.has(slot));
+  return slot;
 }
 // The last render that didn't commit, or didn't yet. What rendered after it is what's on
 // the screen.
@@ -392,7 +391,7 @@ export function getAttemptToKeep(): PausedRender {
     // The type is for what it has after that.
     attempt = {
       id: currentRenderId,
-      slotBits: currentRenderSlotBits,
+      slot: currentRenderSlot,
       root: null as any,
       lanes: NoLanes,
       entangledLanes: NoLanes,
@@ -454,7 +453,7 @@ function getNodeChanges(root: FiberRoot, permanent: Fiber): NodeChanges {
 }
 
 export function markFiberOwner(current: Fiber): void {
-  current.mode &= ~RenderIdMask;
+  current.mode &= ModeWithoutRenderIdMask;
   // Only a resumed render can collect children for later reuse.
   if (resumedRender !== null && childrenToReuse.size !== 0) {
     childrenToReuse.delete(current);
@@ -516,7 +515,7 @@ function didChange(previous: Fiber, finished: Fiber): boolean {
       finished.tag !== MemoComponent) ||
     finished.memoizedState !== previous.memoizedState ||
     getFiberUpdateQueue(finished) !== getFiberUpdateQueue(previous) ||
-    !hasSameFiberRef(previous, getFiberRef(finished)) ||
+    getFiberRef(previous) !== getFiberRef(finished) ||
     getFiberType(finished) !== getFiberType(previous)
   );
 }
@@ -705,7 +704,7 @@ function collectMounts(
   let hasMounts = false;
   let child = parent.child;
   // The others are permanent fibers, because this render didn't get to them.
-  while (child !== null && getFiberRenderId(child) === currentRenderSlotBits) {
+  while (child !== null && getFiberRenderId(child) === currentRenderSlot) {
     if (child.alternate === null) {
       // A child that threw or was skipped has no work to resume. In
       // particular, a boundary can suspend before any sibling has begun.
@@ -1439,12 +1438,13 @@ export function startRender(
   const reuse = canReuseLastSlot;
   canReuseLastSlot = false;
   currentRenderHadDirtyWork = false;
-  currentRenderSlotBits =
+  currentRenderSlot =
     activePausedRenderCount === 0 && (reuse || lastRenderSlot < MaxRenderSlot)
       ? reuse
-        ? currentRenderSlotBits
-        : ++lastRenderSlot << RenderIdShift
-      : allocateRenderSlotBitsSlow(reuse);
+        ? currentRenderSlot
+        : ++lastRenderSlot
+      : allocateRenderSlotSlow(reuse);
+  currentRenderSlotBits = currentRenderSlot << RenderIdShift;
   changeOfInstances = ++lastChange;
   currentRootRenderLanes = lanes;
   currentRoot = root;
@@ -1487,7 +1487,8 @@ function resumePausedRender(
     hasAttemptData = true;
     resumedRender = attempt = resumed;
     currentRenderId = resumed.id;
-    currentRenderSlotBits = resumed.slotBits;
+    currentRenderSlot = resumed.slot;
+    currentRenderSlotBits = currentRenderSlot << RenderIdShift;
     markRenderSlotDirty();
     keptFibers.add(resumed.root);
     connectToPermanent(resumed.root);
@@ -1762,7 +1763,7 @@ function isNewPureComponent(child: Fiber): boolean {
 }
 
 function rendersTheSame(child: Fiber, nextProps: any, nextRef: any): boolean {
-  if (!hasSameFiberRef(child, nextRef)) {
+  if (getFiberRef(child) !== nextRef) {
     return false;
   }
   const finishedProps: any = child.memoizedProps;
@@ -1777,11 +1778,11 @@ function rendersTheSame(child: Fiber, nextProps: any, nextRef: any): boolean {
   );
 }
 
-function getPausedRender(slotBits: number): PausedRender | null {
+function getPausedRender(slot: number): PausedRender | null {
   const pausedRenders = currentRoot !== null ? currentRoot.pausedRenders : null;
   if (pausedRenders !== null) {
     for (let i = 0; i < pausedRenders.length; i++) {
-      if (pausedRenders[i].slotBits === slotBits) {
+      if (pausedRenders[i].slot === slot) {
         return pausedRenders[i];
       }
     }
@@ -1789,8 +1790,8 @@ function getPausedRender(slotBits: number): PausedRender | null {
   return null;
 }
 
-export function isPausedRenderId(slotBits: number): boolean {
-  return getPausedRender(slotBits) !== null;
+export function isPausedRenderId(slot: number): boolean {
+  return getPausedRender(slot) !== null;
 }
 
 // Called when a component gets other work, but its parent may not get any.
@@ -2238,7 +2239,7 @@ function continueWithMounts(
       scope = scope.outer;
     }
     const node: Fiber = nodes.pop() as any;
-    setFiberRenderId(node, currentRenderSlotBits);
+    setFiberRenderId(node, currentRenderSlot);
     if (isBehindFallback) {
       // Its time was reported when the fallback committed.
       resetDuration(node);

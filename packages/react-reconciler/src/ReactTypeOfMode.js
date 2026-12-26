@@ -52,6 +52,7 @@ export const HasExternalStorageMode = /*         */ 0b100000000000000000;
 // Render slot packed into bits 18..29 (0 = permanent fiber, 1..4095 = work fiber).
 export const RenderIdShift = 18;
 export const MaxRenderSlot = 4095;
+export const ModeWithoutRenderIdMask: TypeOfMode = (1 << RenderIdShift) - 1;
 export const RenderIdMask: TypeOfMode = MaxRenderSlot << RenderIdShift;
 
 export const ModesOfOneFiber: TypeOfMode =

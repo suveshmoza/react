@@ -187,8 +187,6 @@ import {
   getFiberRef,
   getFiberType,
   getFiberUpdateQueue,
-  getResolvedFiberType,
-  hasSameFiberRef,
   setFiberDeletions,
   setFiberDependencies,
   setFiberRef,
@@ -462,9 +460,7 @@ function updateMemoComponent(
       workInProgress.mode,
       renderLanes,
     );
-    if ((workInProgress.mode & HasAnyRefMode) !== NoMode) {
-      setFiberRef(child, getFiberRef(workInProgress));
-    }
+    setFiberRef(child, getFiberRef(workInProgress));
     child.return = workInProgress;
     workInProgress.child = child;
     return child;
@@ -483,8 +479,7 @@ function updateMemoComponent(
       (compare !== null
         ? compareMemo(current, compare, nextProps)
         : shallowEqual(prevProps, nextProps)) &&
-      (((current.mode | workInProgress.mode) & HasAnyRefMode) === NoMode ||
-        hasSameFiberRef(current, getFiberRef(workInProgress)))
+      getFiberRef(current) === getFiberRef(workInProgress)
     ) {
       return bailoutOnAlreadyFinishedWork(current, workInProgress, renderLanes);
     }
@@ -493,9 +488,7 @@ function updateMemoComponent(
   workInProgress.flags |= PerformedWork;
   // It may have rendered already, before something in it needed a fiber.
   const newChild = reuseOrCreateWork(currentChild, nextProps);
-  if (((newChild.mode | workInProgress.mode) & HasAnyRefMode) !== NoMode) {
-    setFiberRef(newChild, getFiberRef(workInProgress));
-  }
+  setFiberRef(newChild, getFiberRef(workInProgress));
   newChild.return = workInProgress;
   workInProgress.child = newChild;
   return newChild;
@@ -522,7 +515,7 @@ function updateSimpleMemoComponent(
     if (
       shallowEqual(prevProps, nextProps) &&
       (((current.mode | workInProgress.mode) & HasAnyRefMode) === NoMode ||
-        hasSameFiberRef(current, getFiberRef(workInProgress))) &&
+        getFiberRef(current) === getFiberRef(workInProgress)) &&
       // Prevent bailout if the implementation changed due to hot reload.
       (__DEV__ ? getFiberType(workInProgress) === getFiberType(current) : true)
     ) {
@@ -1086,7 +1079,7 @@ function markRef(current: Fiber | null, workInProgress: Fiber) {
         'Expected ref to be a function, an object returned by React.createRef(), or undefined/null.',
       );
     }
-    if (current === null || !hasSameFiberRef(current, ref)) {
+    if (current === null || getFiberRef(current) !== ref) {
       // Schedule a Ref effect
       workInProgress.flags |= Ref | RefStatic;
     }
@@ -1799,7 +1792,6 @@ function mountLazyComponent(
       // $FlowFixMe[invalid-compare]
     } else if ($$typeof === REACT_CONTEXT_TYPE) {
       workInProgress.tag = ContextProvider;
-      setFiberType(workInProgress, Component);
       return updateContextProvider(null, workInProgress, renderLanes);
     }
   }
@@ -3022,7 +3014,7 @@ function updateContextProvider(
 ) {
   const context: ReactContext<any> =
     (workInProgress.mode & HasResolvedTypeMode) !== NoMode
-      ? getResolvedFiberType(workInProgress)
+      ? getFiberType(workInProgress)
       : workInProgress.elementType;
   const newProps = workInProgress.memoizedProps;
 
@@ -3351,7 +3343,7 @@ function attemptEarlyBailoutIfNoScheduledUpdate(
     case ContextProvider: {
       const context: ReactContext<any> =
         (workInProgress.mode & HasResolvedTypeMode) !== NoMode
-          ? getResolvedFiberType(workInProgress)
+          ? getFiberType(workInProgress)
           : workInProgress.elementType;
       pushProvider(workInProgress, context, workInProgress.memoizedProps);
       break;
@@ -3614,7 +3606,7 @@ function beginWork(
       // Fragment's pendingProps is its children, so a ref change doesn't change props.
       (workInProgress.tag === Fragment &&
         ((current.mode | workInProgress.mode) & HasAnyRefMode) !== NoMode &&
-        !hasSameFiberRef(current, getFiberRef(workInProgress))) ||
+        getFiberRef(current) !== getFiberRef(workInProgress)) ||
       // Force a re-render if the implementation changed due to hot reload:
       (__DEV__ ? getFiberType(workInProgress) !== getFiberType(current) : false)
     ) {
@@ -3674,34 +3666,34 @@ function beginWork(
   // move this assignment out of the common path and into each branch.
   workInProgress.lanes = NoLanes;
 
+  const resolvedType =
+    (workInProgress.mode & HasResolvedTypeMode) !== NoMode
+      ? getFiberType(workInProgress)
+      : workInProgress.elementType;
+
   switch (workInProgress.tag) {
     case LazyComponent: {
-      const elementType = workInProgress.elementType;
-      return mountLazyComponent(workInProgress, elementType, renderLanes);
+      return mountLazyComponent(
+        workInProgress,
+        workInProgress.elementType,
+        renderLanes,
+      );
     }
     case ForwardRef:
     case FunctionComponent: {
-      const Component =
-        (workInProgress.mode & HasResolvedTypeMode) !== NoMode
-          ? getResolvedFiberType(workInProgress)
-          : workInProgress.elementType;
       return updateFunctionComponent(
         current,
         workInProgress,
-        Component,
+        resolvedType,
         workInProgress.memoizedProps,
         renderLanes,
       );
     }
     case ClassComponent: {
-      const Component =
-        (workInProgress.mode & HasResolvedTypeMode) !== NoMode
-          ? getResolvedFiberType(workInProgress)
-          : workInProgress.elementType;
       return updateClassComponent(
         current,
         workInProgress,
-        Component,
+        resolvedType,
         renderLanes,
       );
     }
@@ -3736,14 +3728,10 @@ function beginWork(
     case ContextConsumer:
       return updateContextConsumer(current, workInProgress, renderLanes);
     case MemoComponent: {
-      const Component =
-        (workInProgress.mode & HasResolvedTypeMode) !== NoMode
-          ? getResolvedFiberType(workInProgress)
-          : workInProgress.elementType;
       return updateMemoComponent(
         current,
         workInProgress,
-        Component,
+        resolvedType,
         workInProgress.memoizedProps,
         renderLanes,
       );
@@ -3751,8 +3739,8 @@ function beginWork(
     case SimpleMemoComponent: {
       const Component =
         (workInProgress.mode & HasResolvedTypeMode) !== NoMode
-          ? getResolvedFiberType(workInProgress)
-          : workInProgress.elementType.type;
+          ? resolvedType
+          : resolvedType.type;
       return updateSimpleMemoComponent(
         current,
         workInProgress,

@@ -103,6 +103,7 @@ import {
   HasResolvedTypeMode,
   HasUpdateQueueMode,
   IncompleteMode,
+  ModeWithoutRenderIdMask,
   NotStartedMode,
   PartialChildrenMode,
   RenderIdMask,
@@ -417,9 +418,7 @@ export function resetWorkInProgress(
 
   // The effects are no longer valid.
   workInProgress.subtreeFlags = NoFlags;
-  if ((workInProgress.mode & HasDeletionsMode) !== NoMode) {
-    setFiberDeletions(workInProgress, null);
-  }
+  setFiberDeletions(workInProgress, null);
 
   const current = workInProgress.alternate;
   if (current === null) {
@@ -431,12 +430,8 @@ export function resetWorkInProgress(
     if ((workInProgress.mode & HasInlineRefMode) === NoMode) {
       workInProgress.memoizedState = null;
     }
-    if ((workInProgress.mode & HasUpdateQueueMode) !== NoMode) {
-      setFiberUpdateQueue(workInProgress, null);
-    }
-    if ((workInProgress.mode & HasDependenciesMode) !== NoMode) {
-      setFiberDependencies(workInProgress, null);
-    }
+    setFiberUpdateQueue(workInProgress, null);
+    setFiberDependencies(workInProgress, null);
     if (workInProgress.tag === ClassComponent) {
       clearClassRenderedProps(workInProgress);
     }
@@ -476,7 +471,7 @@ export function createHostRootFiber(isStrictMode: boolean): Fiber {
   }
 
   const fiber = createFiber(HostRoot, null, null, mode, NoLanes, null, null);
-  fiber.mode &= ~RenderIdMask;
+  fiber.mode &= ModeWithoutRenderIdMask;
   return fiber;
 }
 
