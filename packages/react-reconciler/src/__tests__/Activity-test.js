@@ -754,21 +754,34 @@ describe('Activity', () => {
     assertLog(['B']);
     expect(root).toMatchRenderedOutput(<span hidden={true} prop="B" />);
 
-    // Now reveal the hidden component. Simultaneously, schedule another
-    // update with a callback to the same component. When the component is
-    // revealed, both the B callback and C callback should fire, in that order.
+    // A later hidden commit adds two callbacks to the deferred list.
+    await act(() => {
+      child.setState({text: 'C'}, () => Scheduler.log('C update finished'));
+      child.setState({text: 'D'}, () => Scheduler.log('D update finished'));
+    });
+    assertLog(['D']);
+    expect(root).toMatchRenderedOutput(<span hidden={true} prop="D" />);
+
+    // The deferred callbacks should fire in order before the callback
+    // scheduled in the same commit as the reveal.
     await act(() => {
       root.render(
         <Activity mode="visible">
           <Child />
         </Activity>,
       );
-      child.setState({text: 'C'}, () => {
-        Scheduler.log('C update finished');
+      child.setState({text: 'E'}, () => {
+        Scheduler.log('E update finished');
       });
     });
-    assertLog(['C', 'B update finished', 'C update finished']);
-    expect(root).toMatchRenderedOutput(<span prop="C" />);
+    assertLog([
+      'E',
+      'B update finished',
+      'C update finished',
+      'D update finished',
+      'E update finished',
+    ]);
+    expect(root).toMatchRenderedOutput(<span prop="E" />);
   });
 
   it('fires deferred callbacks once when a hidden error boundary is revealed', async () => {

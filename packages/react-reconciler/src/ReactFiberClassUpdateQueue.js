@@ -733,8 +733,11 @@ export function deferHiddenCallbacks<State>(
     if (existingHiddenCallbacks === null) {
       updateQueue.shared.hiddenCallbacks = newHiddenCallbacks;
     } else {
-      updateQueue.shared.hiddenCallbacks =
-        existingHiddenCallbacks.concat(newHiddenCallbacks);
+      // Append only the new callbacks so each hidden commit doesn't copy
+      // all the callbacks from earlier commits.
+      for (let i = 0; i < newHiddenCallbacks.length; i++) {
+        existingHiddenCallbacks.push(newHiddenCallbacks[i]);
+      }
     }
   }
 }
