@@ -726,6 +726,9 @@ export function deferHiddenCallbacks<State>(
   // callback on the shared queue object so it can be fired later.
   const newHiddenCallbacks = updateQueue.callbacks;
   if (newHiddenCallbacks !== null) {
+    // A boundary that bails out and then captures an error can reuse this
+    // queue's callbacks. Clear them so we don't defer the same batch twice.
+    updateQueue.callbacks = null;
     const existingHiddenCallbacks = updateQueue.shared.hiddenCallbacks;
     if (existingHiddenCallbacks === null) {
       updateQueue.shared.hiddenCallbacks = newHiddenCallbacks;

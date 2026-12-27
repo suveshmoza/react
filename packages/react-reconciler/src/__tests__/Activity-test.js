@@ -771,6 +771,60 @@ describe('Activity', () => {
     expect(root).toMatchRenderedOutput(<span prop="C" />);
   });
 
+  it('fires deferred callbacks once when a hidden error boundary is revealed', async () => {
+    const root = ReactNoop.createRoot({onCaughtError() {}});
+    let boundary;
+    let setShouldThrow;
+
+    class ErrorBoundary extends React.Component {
+      state = {text: 'A', hasError: false};
+      static getDerivedStateFromError() {
+        return {hasError: true};
+      }
+      componentDidCatch() {
+        Scheduler.log('componentDidCatch');
+      }
+      render() {
+        boundary = this;
+        if (this.state.hasError) {
+          return <span prop="Fallback" />;
+        }
+        return <Child text={this.state.text} />;
+      }
+    }
+
+    function Child({text}) {
+      const [shouldThrow, set] = useState(false);
+      setShouldThrow = set;
+      if (shouldThrow) {
+        throw new Error('Oops');
+      }
+      return <span prop={text} />;
+    }
+
+    const content = <ErrorBoundary />;
+    await act(() => {
+      root.render(<Activity mode="hidden">{content}</Activity>);
+    });
+    await act(() => {
+      boundary.setState({text: 'B'}, () => Scheduler.log('setState'));
+    });
+    expect(root).toMatchRenderedOutput(<span hidden={true} prop="B" />);
+    assertLog([]);
+
+    // Update only the child so the boundary bails out before capturing the error.
+    await act(() => {
+      setShouldThrow(true);
+    });
+    expect(root).toMatchRenderedOutput(<span hidden={true} prop="Fallback" />);
+    assertLog([]);
+
+    await act(() => {
+      root.render(<Activity mode="visible">{content}</Activity>);
+    });
+    assertLog(['setState', 'componentDidCatch']);
+  });
+
   it('does not call componentDidUpdate when reappearing a hidden class component', async () => {
     class Child extends React.Component {
       componentDidMount() {
